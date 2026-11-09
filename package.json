@@ -1,0 +1,21 @@
+{
+  "name": "drop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end encrypted file transfer with short codes",
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "pnpm test:unit",
+    "test:unit": "vitest run --project '*-unit'"
+  },
+  "packageManager": "pnpm@11.14.0",
+  "engines": {
+    "node": "26.x"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  }
+}

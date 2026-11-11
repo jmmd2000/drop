@@ -42,5 +42,12 @@ export default defineConfig(
       "no-console": ["error", { allow: ["warn", "error"] }],
       "@typescript-eslint/no-non-null-assertion": "error",
     },
+  },
+  {
+    // Code in format describes what crosses the network, so it must not depend on crypto code.
+    files: ["packages/protocol/src/format/**"],
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [{ regex: "(^|/)crypto(/|$)", message: "The format folder can't import from crypto." }] }],
+    },
   }
 );

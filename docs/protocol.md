@@ -10,3 +10,22 @@ A code looks like `75-rib-security`. It has three parts, joined by hyphens.
 The check digit is a [Luhn digit](https://en.wikipedia.org/wiki/Luhn_algorithm). It catches any single wrong digit and most swaps of two neighbouring digits. It does not catch a missing digit, and it adds no secret.
 
 A client accepts a code in any letter case, with spaces or hyphens between the parts, and turns it into the normal form: lower case, joined by hyphens. It refuses a code with a wrong check digit or a word that is not in the list before it sends anything.
+
+## Key exchange
+
+The two sides turn the code into a shared key with SPAKE2 ([RFC 9382](https://www.rfc-editor.org/rfc/rfc9382)), on P-256 with SHA-256, HKDF and HMAC, and the RFC's own M and N points. The sender is A and the receiver is B.
+
+- `w = HKDF-SHA256(ikm = the code in normal form i.e. "75-rib-security", salt = "drop/1/w", info = "", length = 40) % ORDER`
+- A picks a new random secret `x` and sends `pA = x·P + w·M`. B picks `y` and sends `pB = y·P + w·N`.
+- Points are sent uncompressed: 65 bytes, starting with `04`. A side refuses a peer value in any other form, a point that is not on the curve, and a value that leaves nothing once the mask comes off.
+- Each side works out the shared point `K`, then the transcript: `idA`, `idB`, `pA`, `pB`, `K` and `w`, each after its length as an 8-byte little-endian number. `K` is uncompressed, and `w` is 32 big-endian bytes.
+- The first 16 bytes of the transcript's SHA-256 are the key, `Ke`. The last 16 are `Ka`.
+- `KcA || KcB = HKDF-SHA256(ikm = Ka, salt = "", info = "ConfirmationKeys" || aad, length = 32)`. Each side's confirmation is `HMAC-SHA256(Kc, transcript)`.
+
+The order is: A sends `pA`, B sends `pB`, B sends its confirmation, A checks it and sends its own, then B checks that. Confirmations are compared in constant time. One that doesn't match means the codes differ.
+
+The four test vectors in RFC 9382 check every step except the first, they give `w` directly.
+
+### A short-code is enough
+
+Nothing that crosses the network lets anyone test a guessed code. To test a guess, an attacker has to take part in an exchange as one side, and the confirmation tells them only whether that one guess was right. So each exchange gives an attacker one guess in about 4.2 million. RFC 9382 suggests a deliberately slow hash for `w`, to protect stored passwords. Drop stores no passwords, so HKDF is enough.

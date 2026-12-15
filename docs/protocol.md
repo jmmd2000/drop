@@ -29,3 +29,35 @@ The four test vectors in RFC 9382 check every step except the first, they give `
 ### A short-code is enough
 
 Nothing that crosses the network lets anyone test a guessed code. To test a guess, an attacker has to take part in an exchange as one side, and the confirmation tells them only whether that one guess was right. So each exchange gives an attacker one guess in about 4.2 million. RFC 9382 suggests a deliberately slow hash for `w`, to protect stored passwords. Drop stores no passwords, so HKDF is enough.
+
+## Session keys
+
+`Ke` is never used to encrypt anything itself. Each side makes one key per job from it: `HKDF-SHA256(ikm = Ke, salt = "", info = label, length = 32)`.
+
+| Label                     | Key                 | Used for                               |
+| ------------------------- | ------------------- | -------------------------------------- |
+| `drop/1/control/sender`   | controlFromSender   | Control messages from the sender (A)   |
+| `drop/1/control/receiver` | controlFromReceiver | Control messages from the receiver (B) |
+| `drop/1/data`             | data                | File data                              |
+
+Only one side ever encrypts with each key, so a counter used as the nonce can never repeat under the same key.
+
+## Frames
+
+Every binary message between the two sides is a frame. Its first byte is the frame type, and each type has a fixed layout. Numbers in frames are big-endian. Types are numbered in the order they are added.
+
+| Type | Name    | Body                                                        |
+| ---- | ------- | ----------------------------------------------------------- |
+| 1    | control | 8-byte counter, then the encrypted JSON and its 16-byte tag |
+
+A frame of an unknown type, or of the wrong size, is refused.
+
+## Control messages
+
+A control message is JSON of at most 64,000 bytes, so a whole control frame is at most 64,025 bytes. It is encrypted with AES-256-GCM:
+
+- The key is `controlFromSender` or `controlFromReceiver`, for the side that sends it.
+- The nonce is 4 zero bytes, then the counter as 8 big-endian bytes.
+- The AAD is `drop/1/control`.
+
+Each direction counts its own messages from 0. The receiver accepts only the next counter, so a repeated, missing or reordered message fails. A message that fails its tag check, isn't JSON, or isn't a message the receiver expects also fails. Any failure ends the session.

@@ -63,6 +63,10 @@ export const configSchema = z.object({
   TRANSFER_MAX_SECONDS: secondsSchema.default(43_200),
   /** How long running transfers get to finish when the server stops. */
   SHUTDOWN_GRACE_SECONDS: secondsSchema.default(25),
+
+  /** The commit that this was built from, and when. The image build fills these in. */
+  GIT_SHA: z.string().default("dev"),
+  BUILT_AT: z.string().default(""),
 });
 
 export type Config = z.infer<typeof configSchema>;

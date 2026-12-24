@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/test-results
+**/.env
+.git
+.github
+.husky
+data
+docs

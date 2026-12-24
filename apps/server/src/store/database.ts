@@ -34,6 +34,8 @@ export function openDatabase(filePath: string): DatabaseSync {
   const database = new DatabaseSync(filePath);
   // Lets a backup read the file while the server writes to it.
   database.exec("PRAGMA journal_mode = WAL");
+  // The container's own disk is read-only, so SQLite can't put temporary files there.
+  database.exec("PRAGMA temp_store = MEMORY");
   migrate(database);
   return database;
 }

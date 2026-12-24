@@ -101,13 +101,17 @@ Each direction counts its own messages from 0. The receiver accepts only the nex
 
 The messages, in the order they are used:
 
-| Message        | From     | Fields  | Meaning                                                                                  |
-| -------------- | -------- | ------- | ---------------------------------------------------------------------------------------- |
-| `capabilities` | Both     | `paths` | The paths this side can use. `relay` is the only one so far                              |
-| `path`         | Sender   | `path`  | The path the sender picked, from the ones both sides have                                |
-| `offer`        | Sender   | `files` | 1 to 50 files, each with a `name`, a `size` in bytes and a MIME `type` that can be empty |
-| `accept`       | Receiver |         | The receiver wants the files                                                             |
-| `decline`      | Receiver |         | The receiver doesn't want them, and the session ends                                     |
+| Message        | From     | Fields               | Meaning                                                                                  |
+| -------------- | -------- | -------------------- | ---------------------------------------------------------------------------------------- |
+| `capabilities` | Both     | `paths`              | The paths this side can use. `relay` is the only one so far                              |
+| `path`         | Sender   | `path`               | The path the sender picked, from the ones both sides have                                |
+| `offer`        | Sender   | `files`              | 1 to 50 files, each with a `name`, a `size` in bytes and a MIME `type` that can be empty |
+| `accept`       | Receiver |                      | The receiver wants the files                                                             |
+| `decline`      | Receiver |                      | The receiver doesn't want them, and the session ends                                     |
+| `acknowledge`  | Receiver | `chunks`             | How many chunks it has written, over the whole session                                   |
+| `fileSent`     | Sender   | `fileNumber`, `hash` | Every chunk of the file is sent, and this is its SHA-256 as hex                          |
+| `fileReceived` | Receiver | `fileNumber`, `hash` | The whole file is written, and this is its SHA-256 as hex                                |
+| `done`         | Both     |                      | The sender sends it after the last file, and the receiver answers with the same          |
 
 A side ignores a path or a field it doesn't know, so a later version can add a path and still work with this one.
 
@@ -126,6 +130,18 @@ Files are numbered from 0 in the order they are offered, and each file's chunks 
 The receiver knows each file's size before it starts, so it knows how many chunks to expect and the size of each. It accepts only the next chunk of the current file. A chunk that is moved, swapped, repeated, changed or missing fails, and so does one with the wrong size or the wrong last-chunk byte. Any failure ends the session.
 
 Each side works out the SHA-256 of the unencrypted file as the chunks go past.
+
+## Transfer
+
+After `accept`, the files go one after another. For each file:
+
+1. The sender sends its chunks.
+2. The receiver writes each chunk, and sends `acknowledge` after every 8 chunks and after the file's last chunk.
+3. The sender sends `fileSent` with the file's hash.
+4. The receiver checks that its own hash is the same, keeps the file and sends `fileReceived`. A file that fails a check is removed.
+5. The sender checks the hash in `fileReceived`, then starts the next file.
+
+The sender stops when 128 chunks are out with no acknowledgement, which is about 8 MB. A client that has more than 192 frames waiting to be read ends the session, because an honest peer never gets that far ahead.
 
 ## Test vectors
 

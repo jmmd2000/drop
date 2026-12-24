@@ -1,6 +1,6 @@
 import { DropError } from "../format/errors";
 import { AsyncQueue } from "../session/asyncQueue";
-import type { Transport } from "../session/transport";
+import { MAX_UNREAD_FRAMES, type Transport } from "../session/transport";
 
 type FrameQueue = AsyncQueue<Uint8Array<ArrayBuffer>>;
 
@@ -19,7 +19,7 @@ function createTransport(incoming: FrameQueue, outgoing: FrameQueue): Transport 
 
 /** Two transports joined in memory, so what one sends the other receives. */
 export function createTransportPair(): [Transport, Transport] {
-  const toFirst: FrameQueue = new AsyncQueue();
-  const toSecond: FrameQueue = new AsyncQueue();
+  const toFirst: FrameQueue = new AsyncQueue(MAX_UNREAD_FRAMES);
+  const toSecond: FrameQueue = new AsyncQueue(MAX_UNREAD_FRAMES);
   return [createTransport(toFirst, toSecond), createTransport(toSecond, toFirst)];
 }

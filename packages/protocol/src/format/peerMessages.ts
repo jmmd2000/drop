@@ -28,6 +28,8 @@ export const offeredFileSchema = z.object({
 });
 export type OfferedFile = z.infer<typeof offeredFileSchema>;
 
+const fileHashSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
 export const offeredFilesSchema = z.array(offeredFileSchema).min(1, "There are no files").max(MAX_OFFERED_FILES, `There are more than ${MAX_OFFERED_FILES} files`);
 
 /** What the two sides say to each other, encrypted. Each one is checked after it's decrypted. */
@@ -39,6 +41,13 @@ export const peerMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("offer"), files: offeredFilesSchema }),
   z.object({ type: z.literal("accept") }),
   z.object({ type: z.literal("decline") }),
+  /** How many chunks the receiver has written, over the whole session. */
+  z.object({ type: z.literal("acknowledge"), chunks: z.number().int().min(1) }),
+  /** The sender has sent every chunk of a file. This is the file's SHA-256. */
+  z.object({ type: z.literal("fileSent"), fileNumber: z.number().int().min(0), hash: fileHashSchema }),
+  /** The receiver has the whole file, with this SHA-256. */
+  z.object({ type: z.literal("fileReceived"), fileNumber: z.number().int().min(0), hash: fileHashSchema }),
+  z.object({ type: z.literal("done") }),
 ]);
 export type PeerMessage = z.infer<typeof peerMessageSchema>;
 

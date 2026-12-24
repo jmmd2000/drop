@@ -4,6 +4,13 @@ import path from "node:path";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 
+interface ProcessOptions {
+  folder?: string;
+  environment?: Record<string, string>;
+  /** What the program can read from its standard input. */
+  input?: string;
+}
+
 /** A program from this repo, running on its own, with everything it has printed so far. */
 export class RunningProcess {
   output = "";
@@ -11,13 +18,14 @@ export class RunningProcess {
   private readonly child: ChildProcess;
 
   /** Runs a TypeScript file, given by its path from the root of the repo. */
-  constructor(entryPoint: string, commandLine: string[], options: { folder?: string; environment?: Record<string, string> } = {}) {
+  constructor(entryPoint: string, commandLine: string[], options: ProcessOptions = {}) {
     const loader = import.meta.resolve("tsx");
     this.child = spawn(process.execPath, ["--import", loader, path.join(REPO_ROOT, entryPoint), ...commandLine], {
       cwd: options.folder,
       env: { ...process.env, ...options.environment },
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
     });
+    this.child.stdin?.end(options.input);
     this.child.stdout?.on("data", data => (this.output += data));
     this.child.stderr?.on("data", data => (this.errorOutput += data));
   }

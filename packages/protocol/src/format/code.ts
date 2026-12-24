@@ -1,7 +1,7 @@
 import { WORDS } from "./wordList";
 
 const KNOWN_WORDS = new Set(WORDS);
-const HIGHEST_ROOM = 999;
+export const HIGHEST_ROOM = 999;
 
 export type ParsedCode = { ok: true; code: string; roomNumber: string } | { ok: false; problem: "format" } | { ok: false; problem: "roomNumber" } | { ok: false; problem: "word"; badWord: string };
 

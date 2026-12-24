@@ -15,7 +15,7 @@ const app = await startApp(loadConfigOrExit());
 logEvent("started", { port: app.port });
 
 async function shutDown(): Promise<void> {
-  logEvent("stopping", { connections: app.hub.connectionCount });
+  logEvent("stopping", app.hub.counts);
   await app.stop();
   process.exit(0);
 }

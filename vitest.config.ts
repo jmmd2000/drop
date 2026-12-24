@@ -15,7 +15,7 @@ export default defineConfig({
     projects: [
       { test: { ...nodeTests, name: "protocol-unit", root: "packages/protocol" } },
       { test: { ...nodeTests, name: "server-unit", root: "apps/server" } },
-      { test: { ...nodeTests, name: "server-integration", root: "apps/server", include: [integrationTests], exclude: configDefaults.exclude } },
+      { test: { ...nodeTests, name: "server-integration", root: "apps/server", include: [integrationTests], exclude: configDefaults.exclude, setupFiles: ["src/testing/silenceLogs.ts"] } },
     ],
   },
 });

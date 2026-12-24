@@ -32,13 +32,13 @@ describe("the relay socket", () => {
       await once(socket, "open");
       expect(socket.readyState).toBe(WebSocket.OPEN);
     }
-    await expect.poll(() => app.hub.connectionCount).toBe(2);
+    await expect.poll(() => app.hub.counts.connections).toBe(2);
   });
 
   test("refuses a page from another site", async () => {
     const socket = new WebSocket(`ws://localhost:${app.port}/ws`, { origin: "https://evil.example.com" });
     const [error] = (await once(socket, "error")) as [Error];
     expect(error.message).toContain("403");
-    expect(app.hub.connectionCount).toBe(0);
+    expect(app.hub.counts.connections).toBe(0);
   });
 });

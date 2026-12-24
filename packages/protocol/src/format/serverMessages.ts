@@ -1,0 +1,40 @@
+import { z } from "zod";
+import { isValidRoomNumber } from "./code";
+
+/** Goes up when a change would break an older client. A client and a server must have the same one. */
+export const PROTOCOL_VERSION = 1;
+
+/** The only field that every version of every client message has, so an old or new client can be told to upgrade. */
+export const clientVersionSchema = z.object({ version: z.number().int() });
+
+/** The first message a client sends, as JSON text. */
+export const clientMessageSchema = z.discriminatedUnion("type", [
+  /** Asks for a room number to share. */
+  z.object({ type: z.literal("claim"), version: z.literal(PROTOCOL_VERSION) }),
+  /** Joins the client that is waiting on a room number. */
+  z.object({ type: z.literal("join"), version: z.literal(PROTOCOL_VERSION), roomNumber: z.string().refine(isValidRoomNumber) }),
+]);
+export type ClientMessage = z.infer<typeof clientMessageSchema>;
+
+export const serverErrorCodeSchema = z.enum([
+  /** The client sent something the server doesn't accept, or nothing in time. */
+  "protocolError",
+  "upgradeRequired",
+  /** Nobody is waiting on that room number. */
+  "notFound",
+  /** Nobody joined in time. */
+  "expired",
+  /** Every room or every transfer slot is taken. */
+  "busy",
+]);
+export type ServerErrorCode = z.infer<typeof serverErrorCodeSchema>;
+
+/** What the server says to a client, as JSON text. */
+export const serverMessageSchema = z.discriminatedUnion("type", [
+  /** A length of time, because the client's clock can be wrong. */
+  z.object({ type: z.literal("claimed"), roomNumber: z.string().refine(isValidRoomNumber), expiresInMs: z.number() }),
+  z.object({ type: z.literal("paired") }),
+  z.object({ type: z.literal("peerLeft") }),
+  z.object({ type: z.literal("error"), code: serverErrorCodeSchema }),
+]);
+export type ServerMessage = z.infer<typeof serverMessageSchema>;

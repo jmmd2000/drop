@@ -22,14 +22,15 @@ async function removeClosedTabs(): Promise<void> {
   const { held = [] } = await navigator.locks.query();
   const openTabs = new Set(held.map(lock => lock.name));
   for (const folderName of folderNames) {
-    if (!openTabs.has(LOCK_PREFIX + folderName)) await removeTabFolder(folderName);
+    // A folder that can't go now, such as one that another tab is already removing, must not keep the rest here.
+    if (!openTabs.has(LOCK_PREFIX + folderName)) await removeTabFolder(folderName).catch(() => undefined);
   }
 }
 
 /** Gets this tab ready to store files. Wait for it before the first transfer. */
 export async function prepareTabStorage(): Promise<void> {
   await holdTabLock();
-  // Another tab can be doing the same, or the browser can have no private storage. Neither is a problem here.
+  // Some browsers have no private storage in a private window, and then there is nothing to remove.
   await removeClosedTabs().catch(() => undefined);
 }
 

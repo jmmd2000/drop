@@ -1,0 +1,167 @@
+import { randomBytes } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { Page } from "@playwright/test";
+import type { CommandLine } from "./commandLine";
+import { OWNER_PASSWORD } from "./site";
+import { expect, test } from "./test";
+
+const CODE_PATTERN = /^\d+-[a-z]+-[a-z]+$/;
+
+function receivePanel(page: Page) {
+  const panel = page.getByRole("region", { name: "Receive" });
+  return {
+    status: panel.getByRole("status"),
+    async enterCode(code: string): Promise<void> {
+      await panel.getByLabel("Code").fill(code);
+      await panel.getByRole("button", { name: "Receive" }).click();
+    },
+    press: (name: string) => panel.getByRole("button", { name, exact: true }).click(),
+    async save(name: string): Promise<Buffer> {
+      const [download] = await Promise.all([page.waitForEvent("download"), panel.getByRole("button", { name: `Save ${name}` }).click()]);
+      expect(download.suggestedFilename()).toBe(name);
+      return readFile(await download.path());
+    },
+  };
+}
+
+/** Sends files from the command line, and gives the code. */
+async function sendFromCommandLine(commandLine: CommandLine, files: Record<string, Buffer>): Promise<string> {
+  for (const [name, content] of Object.entries(files)) {
+    await writeFile(path.join(commandLine.folder, name), content);
+  }
+  commandLine.run(["login"], `${OWNER_PASSWORD}\n`);
+  expect(await commandLine.waitForExit()).toBe(0);
+  commandLine.run(["send", ...Object.keys(files)]);
+  await expect.poll(() => commandLine.output).toMatch(/^\d+-[a-z]+-[a-z]+\n/);
+  return commandLine.output.trim();
+}
+
+/** Lists the files in private storage, folder by folder. A folder can be removed while this looks at it. */
+function listStoredFiles(page: Page): Promise<string[][]> {
+  return page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const received = await root.getDirectoryHandle("received", { create: true });
+    const folders: string[][] = [];
+    for await (const folder of received.values()) {
+      try {
+        const names: string[] = [];
+        for await (const name of (folder as FileSystemDirectoryHandle).keys()) names.push(name);
+        folders.push(names);
+      } catch {
+        continue;
+      }
+    }
+    return folders;
+  });
+}
+
+test("files from the command line can be accepted and saved with no account", async ({ page, commandLine }) => {
+  const files = { "photo.jpg": randomBytes(3_000_000), "empty.txt": Buffer.alloc(0) };
+  const code = await sendFromCommandLine(commandLine, files);
+  await page.goto("/");
+  const panel = receivePanel(page);
+  await panel.enterCode(code.replaceAll("-", " ").toUpperCase());
+
+  await expect(panel.status).toHaveText("Accept these files?");
+  await expect(page.getByText("photo.jpg")).toBeVisible();
+  await expect(page.getByText("3.0 MB")).toBeVisible();
+  expect(await listStoredFiles(page)).toEqual([]);
+
+  await panel.press("Accept");
+  await expect(panel.status).toHaveText("Received");
+  expect(await commandLine.waitForExit()).toBe(0);
+  expect((await panel.save("photo.jpg")).equals(files["photo.jpg"])).toBe(true);
+  expect((await panel.save("empty.txt")).length).toBe(0);
+});
+
+test("a file goes from one browser to another", async ({ ownerPage, openBrowser }) => {
+  const content = randomBytes(2_000_000);
+  await ownerPage.goto("/");
+  await ownerPage.getByLabel("Choose files").setInputFiles([{ name: "from browser.bin", mimeType: "", buffer: content }]);
+  const code = await ownerPage.getByText(CODE_PATTERN).innerText();
+
+  const [page] = (await openBrowser()).pages() as [Page];
+  await page.goto("/");
+  const panel = receivePanel(page);
+  await panel.enterCode(code);
+  await panel.press("Accept");
+  await expect(panel.status).toHaveText("Received");
+  await expect(ownerPage.getByRole("region", { name: "Send" }).getByRole("status")).toHaveText("Sent");
+  expect((await panel.save("from browser.bin")).equals(content)).toBe(true);
+});
+
+test("a declined offer moves nothing, and the sender hears it", async ({ page, commandLine }) => {
+  const code = await sendFromCommandLine(commandLine, { "a.txt": Buffer.from("hello") });
+  await page.goto("/");
+  const panel = receivePanel(page);
+  await panel.enterCode(code);
+  await panel.press("Decline");
+  await expect(panel.status).toHaveText("Declined");
+  expect(await commandLine.waitForExit()).toBe(1);
+  expect(commandLine.errorOutput).toContain("declined");
+  expect(await listStoredFiles(page)).toEqual([]);
+});
+
+test("a code with a mistake in it is caught before it's used", async ({ page }) => {
+  await page.goto("/");
+  const panel = receivePanel(page);
+  const alert = page.getByRole("region", { name: "Receive" }).getByRole("alert");
+  await panel.enterCode("75-rib");
+  await expect(alert).toContainText("a number and two words");
+  await panel.enterCode("76-rib-security");
+  await expect(alert).toContainText("number has a mistake");
+  await panel.enterCode("75-rib-securty");
+  await expect(alert).toContainText('"securty"');
+});
+
+test("a file that is already complete can be saved after a later one fails", async ({ page, commandLine }) => {
+  const first = randomBytes(1_000_000);
+  const code = await sendFromCommandLine(commandLine, { "first.bin": first, "second.bin": randomBytes(400_000_000) });
+  await page.goto("/");
+  const panel = receivePanel(page);
+  await panel.enterCode(code);
+  await panel.press("Accept");
+  await expect(page.getByRole("button", { name: "Save first.bin" })).toBeVisible();
+  commandLine.interrupt();
+
+  await expect(panel.status).toHaveText("Not received");
+  await expect(page.getByText("The other person cancelled.")).toBeVisible();
+  expect((await panel.save("first.bin")).equals(first)).toBe(true);
+  await expect(page.getByRole("button", { name: "Save second.bin" })).toHaveCount(0);
+  expect(await listStoredFiles(page)).toEqual([[expect.any(String)]]);
+});
+
+test("a second tab leaves the first one's files alone, and clears them once the first has closed", async ({ context, page, commandLine }) => {
+  const content = randomBytes(1_000_000);
+  const code = await sendFromCommandLine(commandLine, { "a.bin": content });
+  await page.goto("/");
+  const panel = receivePanel(page);
+  await panel.enterCode(code);
+  await panel.press("Accept");
+  await expect(panel.status).toHaveText("Received");
+
+  // Opened by the page, because Firefox under Playwright can lose track of a new tab that is sent somewhere at once.
+  const [secondTab] = await Promise.all([context.waitForEvent("page"), page.evaluate(() => void window.open("/"))]);
+  await expect(secondTab.getByLabel("Code")).toBeVisible();
+  await secondTab.waitForTimeout(300);
+  expect(await listStoredFiles(secondTab)).toHaveLength(1);
+  expect((await panel.save("a.bin")).equals(content)).toBe(true);
+
+  await page.close();
+  await secondTab.reload();
+  await expect.poll(() => listStoredFiles(secondTab)).toEqual([]);
+});
+
+test("the next transfer clears the files of the last one", async ({ page, commandLine }) => {
+  const code = await sendFromCommandLine(commandLine, { "a.txt": Buffer.from("hello") });
+  await page.goto("/");
+  const panel = receivePanel(page);
+  await panel.enterCode(code);
+  await panel.press("Accept");
+  await expect(panel.status).toHaveText("Received");
+  expect(await listStoredFiles(page)).toHaveLength(1);
+  await panel.press("Receive another");
+  await expect(page.getByLabel("Code")).toBeVisible();
+  await expect.poll(() => listStoredFiles(page)).toEqual([]);
+});

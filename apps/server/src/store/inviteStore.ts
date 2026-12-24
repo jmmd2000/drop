@@ -64,6 +64,11 @@ export class InviteStore {
     return result.changes === 1;
   }
 
+  /** Returns false if there is no such invite, or it was revoked already. */
+  revoke(id: string, now: number): boolean {
+    return this.database.prepare("UPDATE invites SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL").run(now, id).changes === 1;
+  }
+
   /** Removes the invites that ran out or were revoked before a time. */
   removeEndedBefore(time: number): void {
     this.database.prepare("DELETE FROM invites WHERE expires_at < ? OR revoked_at < ?").run(time, time);

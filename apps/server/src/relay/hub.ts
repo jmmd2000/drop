@@ -123,6 +123,16 @@ export class RelayHub {
     }
   }
 
+  /** Ends whatever a revoked invite is doing now: its waiting code and its transfer. */
+  endInvite(inviteID: string): void {
+    for (const { owner, identity } of this.waitingRooms.all()) {
+      if (identity.kind === "guest" && identity.invite.id === inviteID) this.refuse(owner, "inviteRevoked");
+    }
+    for (const session of [...this.sessions]) {
+      if (session.inviteID === inviteID) this.endSession(session, { reason: "inviteEnded", code: "inviteRevoked" });
+    }
+  }
+
   /** Cuts off every client. */
   stop(): void {
     clearInterval(this.heartbeatTimer);

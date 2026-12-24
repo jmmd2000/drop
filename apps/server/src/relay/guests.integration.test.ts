@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { startTestApp, type TestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
@@ -133,4 +136,52 @@ test("an invite with a long life doesn't end its transfer at once", async () => 
   const { sender } = await startTransfer(inviteGuest({ days: 90 }));
   await new Promise(resolve => setTimeout(resolve, 50));
   expect(sender.isClosed).toBe(false);
+});
+
+describe("revoking an invite", () => {
+  function revoke({ inviteID }: Guest, token = app.ownerToken): Promise<Response> {
+    return fetch(`http://localhost:${app.port}/api/invites/${inviteID}`, { method: "DELETE", headers: { origin: "http://localhost", authorization: `Bearer ${token}` } });
+  }
+
+  test("ends the guest's waiting code and transfer at once, and leaves everyone else alone", async () => {
+    const guest = inviteGuest();
+    const other = inviteGuest();
+    const otherTransfer = await startTransfer(other);
+    const { sender, receiver } = await startTransfer(guest);
+    const { client: waiting } = await claimAs(guest);
+
+    expect((await revoke(guest)).status).toBe(204);
+    await expect.poll(() => waiting.isClosed && sender.isClosed && receiver.isClosed).toBe(true);
+    expect(waiting.messages.at(-1)).toEqual({ type: "error", code: "inviteRevoked" });
+    expect(sender.messages.at(-1)).toEqual({ type: "error", code: "inviteRevoked" });
+    expect(receiver.messages.at(-1)).toEqual({ type: "peerLeft" });
+    expect((await claimAs(guest)).answer).toBe("inviteRevoked");
+    expect(otherTransfer.sender.isClosed).toBe(false);
+    expect((await revoke(guest)).status).toBe(404);
+  });
+
+  test("is only for the owner", async () => {
+    const guest = inviteGuest();
+    expect((await revoke(guest, guest.token)).status).toBe(401);
+    expect((await revoke(guest, "")).status).toBe(401);
+    expect((await claimAs(guest)).answer).toMatch(/^\d+$/);
+  });
+
+  test("lasts through a restart", async () => {
+    const folder = await mkdtemp(path.join(tmpdir(), "drop-data-"));
+    const settings = { DATABASE_PATH: path.join(folder, "drop.sqlite") };
+    await app.stop();
+    app = await startTestApp(settings);
+    const revoked = inviteGuest();
+    const active = inviteGuest();
+    await revoke(revoked);
+    await app.stop();
+
+    app = await startTestApp(settings);
+    expect((await claimAs(revoked)).answer).toBe("inviteRevoked");
+    expect((await claimAs(active)).answer).toMatch(/^\d+$/);
+    await app.stop();
+    await rm(folder, { recursive: true });
+    app = await startTestApp();
+  });
 });

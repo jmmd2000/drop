@@ -94,6 +94,11 @@ export class Invites {
     return (invite && problemWith(invite)) ?? "inviteRevoked";
   }
 
+  /** Ends an invite for good. Returns false if there is no such invite, or it was revoked already. */
+  revoke(id: string): boolean {
+    return this.store.revoke(id, Date.now());
+  }
+
   /** Removes invites 30 days after they end, so the owner has time to see what became of them. */
   removeOld(): void {
     this.store.removeEndedBefore(Date.now() - KEEP_ENDED_FOR_MS);

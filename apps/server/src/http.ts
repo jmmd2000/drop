@@ -60,7 +60,7 @@ export function createHTTPApp({ config, hub, database, access }: HTTPServices): 
   });
 
   app.route("/api", createSignInRoutes(config, access, hub));
-  app.route("/api", createInviteRoutes(config, access));
+  app.route("/api", createInviteRoutes(config, access, hub));
   app.all("/api/*", context => errorResponse(context, 404, "notFound"));
 
   app.get(

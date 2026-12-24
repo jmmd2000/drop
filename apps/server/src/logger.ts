@@ -13,6 +13,7 @@ export type LogEvent =
   | "signedOutEverywhere"
   | "inviteCreated"
   | "inviteOpened"
+  | "inviteRevoked"
   | "cleanupFailed"
   | "sendNotSaved";
 

@@ -3,21 +3,41 @@ import type { AddressInfo } from "node:net";
 import { MAX_FRAME_BYTES } from "@drop/protocol/server";
 import { serve } from "@hono/node-server";
 import { WebSocketServer } from "ws";
+import { AccessControl } from "./access/accessControl";
+import { Invites } from "./access/invites";
 import { OwnerAccess } from "./access/ownerAccess";
-import { loadSigningKey } from "./access/signingKey";
+import { deriveKey, loadSigningKey } from "./access/signingKey";
 import type { Config } from "./config";
 import { createHTTPApp } from "./http";
 import { DailyBudget } from "./limits/dailyBudget";
+import { logEvent } from "./logger";
 import { RelayHub } from "./relay/hub";
 import { openDatabase } from "./store/database";
+import { InviteStore } from "./store/inviteStore";
 import { SettingsStore } from "./store/settingsStore";
 import { UsageStore } from "./store/usageStore";
+
+const ONE_DAY_MS = 86_400_000;
 
 export interface RunningApp {
   port: number;
   hub: RelayHub;
-  ownerAccess: OwnerAccess;
+  access: AccessControl;
   stop(): Promise<void>;
+}
+
+/** Removes old invites now, and once a day from then on. */
+function startCleanup(invites: Invites): NodeJS.Timeout {
+  const removeOldInvites = (): void => {
+    try {
+      invites.removeOld();
+    } catch {
+      // The next day tries again. Without this, a full disk would stop the server and every transfer.
+      logEvent("cleanupFailed");
+    }
+  };
+  removeOldInvites();
+  return setInterval(removeOldInvites, ONE_DAY_MS);
 }
 
 /** Starts the HTTP server and the relay, and resolves once it accepts connections. */
@@ -25,18 +45,21 @@ export async function startApp(config: Config): Promise<RunningApp> {
   const database = openDatabase(config.DATABASE_PATH);
   const dailyBudget = new DailyBudget(config.MAX_BYTES_PER_DAY_PER_ADDRESS, config.MAX_BYTES_PER_DAY, new UsageStore(database));
   const settings = new SettingsStore(database);
-  const ownerAccess = await OwnerAccess.create(config.OWNER_PASSWORD, loadSigningKey(settings), settings);
-  const hub = new RelayHub(config, dailyBudget, ownerAccess);
+  const signingKey = loadSigningKey(settings);
+  const access = new AccessControl(await OwnerAccess.create(config.OWNER_PASSWORD, signingKey, settings), new Invites(new InviteStore(database), deriveKey(signingKey, "guest tokens")));
+  const cleanupTimer = startCleanup(access.invites);
+  const hub = new RelayHub(config, dailyBudget, access);
   // Encrypted data doesn't compress, so compression would only cost time.
   const webSocketServer = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false });
-  const server = serve({ fetch: createHTTPApp({ config, hub, database, ownerAccess }).fetch, port: config.PORT, websocket: { server: webSocketServer } });
+  const server = serve({ fetch: createHTTPApp({ config, hub, database, access }).fetch, port: config.PORT, websocket: { server: webSocketServer } });
   await once(server, "listening");
 
   return {
     port: (server.address() as AddressInfo).port,
     hub,
-    ownerAccess,
+    access,
     async stop() {
+      clearInterval(cleanupTimer);
       hub.stop();
       dailyBudget.save();
       server.close();

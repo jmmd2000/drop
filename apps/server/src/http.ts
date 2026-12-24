@@ -2,11 +2,12 @@ import type { DatabaseSync } from "node:sqlite";
 import { upgradeWebSocket } from "@hono/node-server";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { getCookie } from "hono/cookie";
 import type { WebSocket } from "ws";
 import { version } from "../../../package.json";
-import type { OwnerAccess } from "./access/ownerAccess";
-import { createAccessRoutes, OWNER_COOKIE } from "./access/routes";
+import type { AccessControl } from "./access/accessControl";
+import { createInviteRoutes } from "./access/inviteRoutes";
+import { createSignInRoutes } from "./access/signInRoutes";
+import { readSignInTokens } from "./access/signInTokens";
 import type { Config } from "./config";
 import { errorResponse, requireClientAddress, type HTTPEnvironment } from "./httpEnvironment";
 import type { RelayHub } from "./relay/hub";
@@ -17,7 +18,7 @@ export interface HTTPServices {
   config: Config;
   hub: RelayHub;
   database: DatabaseSync;
-  ownerAccess: OwnerAccess;
+  access: AccessControl;
 }
 
 /** Lets a request change something only when it says that it comes from the site itself. A browser won't let another site say so. */
@@ -44,7 +45,7 @@ const preventCaching: MiddlewareHandler = async (context, next) => {
 };
 
 /** The routes. The relay's own rules are in the hub. */
-export function createHTTPApp({ config, hub, database, ownerAccess }: HTTPServices): Hono<HTTPEnvironment> {
+export function createHTTPApp({ config, hub, database, access }: HTTPServices): Hono<HTTPEnvironment> {
   const app = new Hono<HTTPEnvironment>();
 
   app.use("/api/*", preventCaching, bodyLimit({ maxSize: MAX_API_BODY_BYTES, onError: context => errorResponse(context, 413, "tooLarge") }), requireOwnOrigin(config));
@@ -58,7 +59,8 @@ export function createHTTPApp({ config, hub, database, ownerAccess }: HTTPServic
     return context.json({ status: "ok", version });
   });
 
-  app.route("/api", createAccessRoutes(config, ownerAccess, hub));
+  app.route("/api", createSignInRoutes(config, access, hub));
+  app.route("/api", createInviteRoutes(config, access));
   app.all("/api/*", context => errorResponse(context, 404, "notFound"));
 
   app.get(
@@ -69,7 +71,7 @@ export function createHTTPApp({ config, hub, database, ownerAccess }: HTTPServic
       onOpen: (_event, connection) => {
         // The hub takes the ws socket itself, because the wrapper can't pause, ping or cut off a socket.
         const socket = connection.raw as WebSocket;
-        hub.addConnection(socket, context.env.incoming.socket, { limitKey: context.get("limitKey"), signInToken: getCookie(context, OWNER_COOKIE) });
+        hub.addConnection(socket, context.env.incoming.socket, { limitKey: context.get("limitKey"), signInTokens: readSignInTokens(context) });
       },
     }))
   );

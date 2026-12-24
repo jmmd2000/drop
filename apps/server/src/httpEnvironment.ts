@@ -13,7 +13,7 @@ export interface HTTPEnvironment {
   };
 }
 
-export function errorResponse(context: Context, status: 400 | 401 | 403 | 404 | 413 | 429 | 503, error: APIErrorCode): Response {
+export function errorResponse(context: Context, status: 400 | 401 | 403 | 404 | 410 | 413 | 429 | 503, error: APIErrorCode): Response {
   return context.json({ error }, status);
 }
 

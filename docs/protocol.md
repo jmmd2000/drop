@@ -11,6 +11,36 @@ The check digit is a [Luhn digit](https://en.wikipedia.org/wiki/Luhn_algorithm).
 
 A client accepts a code in any letter case, with spaces or hyphens between the parts, and turns it into the normal form: lower case, joined by hyphens. It refuses a code with a wrong check digit or a word that is not in the list before it sends anything.
 
+## Meeting
+
+Both clients open a WebSocket to the server at `/ws`. The server's part of the conversation is JSON text messages, and it never sees the words of a code.
+
+A client sends one message, within 10 seconds of connecting:
+
+| Message | Fields                  | Meaning                                     |
+| ------- | ----------------------- | ------------------------------------------- |
+| `claim` | `version`               | Asks for a room number to share             |
+| `join`  | `version`, `roomNumber` | Joins the client waiting on the room number |
+
+The server answers with these:
+
+| Message    | Fields                      | Meaning                                                             |
+| ---------- | --------------------------- | ------------------------------------------------------------------- |
+| `claimed`  | `roomNumber`, `expiresInMs` | The room number is yours until someone joins or the time runs out   |
+| `paired`   |                             | The other side is there. From now on, clients send only binary data |
+| `peerLeft` |                             | The other side has gone                                             |
+| `error`    | `code`                      | The server ended the connection, and why                            |
+
+| Error code        | Meaning                                                |
+| ----------------- | ------------------------------------------------------ |
+| `protocolError`   | A message the server doesn't accept, or none in time   |
+| `upgradeRequired` | The client's `version` is not the server's, which is 1 |
+| `notFound`        | Nobody is waiting on that room number                  |
+| `expired`         | Nobody joined within 10 minutes                        |
+| `busy`            | Every room number or every transfer slot is taken      |
+
+A room number can be joined once. The server removes it at the first join, so each code gives an attacker one guess. A join that is refused as `busy` doesn't use the room number up.
+
 ## Key exchange
 
 The two sides turn the code into a shared key with SPAKE2 ([RFC 9382](https://www.rfc-editor.org/rfc/rfc9382)), on P-256 with SHA-256, HKDF and HMAC, and the RFC's own M and N points. The sender is A and the receiver is B.

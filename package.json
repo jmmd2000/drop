@@ -1,12 +1,12 @@
 {
   "name": "drop",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "private": true,
   "type": "module",
   "description": "End-to-end encrypted file transfer with short codes",
   "scripts": {
     "prepare": "husky",
-    "dev": "pnpm --filter @drop/server dev",
+    "dev": "pnpm --parallel --filter @drop/server --filter @drop/web dev",
     "build": "pnpm -r --if-present build",
     "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck",
     "lint": "eslint .",
@@ -24,10 +24,13 @@
     "@eslint/js": "10.0.1",
     "eslint": "10.14.0",
     "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-svelte": "3.24.1",
     "globals": "17.14.0",
     "husky": "9.1.7",
     "lint-staged": "17.6.0",
     "prettier": "3.9.10",
+    "prettier-plugin-svelte": "4.2.0",
+    "svelte": "5.63.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.1",
     "vitest": "5.1.0"

@@ -17,6 +17,8 @@ export const configSchema = z.object({
   OWNER_PASSWORD: z.string().min(16, "Use at least 16 characters"),
   /** 0 picks any free port. */
   PORT: z.coerce.number().int().min(0).max(65_535).default(3000),
+  /** The folder that the site was built into. */
+  SITE_PATH: z.string().min(1).default("apps/web/dist"),
   /** Where the server keeps what must survive a restart. */
   DATABASE_PATH: z.string().min(1).default("data/drop.sqlite"),
   /** 1 when a reverse proxy is in front, 0 when clients connect straight to this server. */

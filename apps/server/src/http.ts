@@ -11,6 +11,7 @@ import { readSignInTokens } from "./access/signInTokens";
 import type { Config } from "./config";
 import { errorResponse, requireClientAddress, type HTTPEnvironment } from "./httpEnvironment";
 import type { RelayHub } from "./relay/hub";
+import { createSite, siteHeaders } from "./site";
 
 const MAX_API_BODY_BYTES = 16 * 1024;
 
@@ -47,6 +48,7 @@ const preventCaching: MiddlewareHandler = async (context, next) => {
 /** The routes. The relay's own rules are in the hub. */
 export function createHTTPApp({ config, hub, database, access }: HTTPServices): Hono<HTTPEnvironment> {
   const app = new Hono<HTTPEnvironment>();
+  app.use(siteHeaders);
 
   app.use("/api/*", preventCaching, bodyLimit({ maxSize: MAX_API_BODY_BYTES, onError: context => errorResponse(context, 413, "tooLarge") }), requireOwnOrigin(config));
 
@@ -76,5 +78,6 @@ export function createHTTPApp({ config, hub, database, access }: HTTPServices): 
     }))
   );
 
+  app.route("/", createSite(config.SITE_PATH));
   return app;
 }

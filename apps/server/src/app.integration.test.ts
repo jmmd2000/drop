@@ -13,9 +13,9 @@ beforeEach(async () => {
 afterEach(() => app.stop());
 
 describe("the API", () => {
-  test("answers a health check with the version", async () => {
+  test("answers a health check with the build", async () => {
     const response = await fetch(`http://localhost:${app.port}/api/health`);
-    expect(await response.json()).toEqual({ status: "ok", version: expect.stringMatching(/^\d+\.\d+\.\d+$/) });
+    expect(await response.json()).toEqual({ status: "ok", version: expect.stringMatching(/^\d+\.\d+\.\d+$/), gitSHA: "dev", builtAt: "" });
   });
 
   test("refuses a body over the size limit", async () => {

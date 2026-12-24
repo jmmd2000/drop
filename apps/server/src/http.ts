@@ -53,12 +53,13 @@ export function createHTTPApp({ config, hub, database, access }: HTTPServices): 
   app.use("/api/*", preventCaching, bodyLimit({ maxSize: MAX_API_BODY_BYTES, onError: context => errorResponse(context, 413, "tooLarge") }), requireOwnOrigin(config));
 
   app.get("/api/health", context => {
+    const build = { version, gitSHA: config.GIT_SHA, builtAt: config.BUILT_AT };
     try {
       database.prepare("SELECT 1").get();
     } catch {
-      return context.json({ status: "unhealthy", version }, 503);
+      return context.json({ status: "unhealthy", ...build }, 503);
     }
-    return context.json({ status: "ok", version });
+    return context.json({ status: "ok", ...build });
   });
 
   app.route("/api", createSignInRoutes(config, access, hub));

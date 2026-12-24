@@ -1,3 +1,4 @@
+import type { DatabaseSync } from "node:sqlite";
 import { upgradeWebSocket, type HttpBindings } from "@hono/node-server";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -37,13 +38,18 @@ function refuseOtherOrigins(config: Config): MiddlewareHandler<AppEnvironment> {
 }
 
 /** The routes. The relay's own rules are in the hub. */
-export function createHTTPApp(config: Config, hub: RelayHub): Hono<AppEnvironment> {
+export function createHTTPApp(config: Config, hub: RelayHub, database: DatabaseSync): Hono<AppEnvironment> {
   const app = new Hono<AppEnvironment>();
 
   app.use("/api/*", bodyLimit({ maxSize: MAX_API_BODY_BYTES, onError: context => context.json({ error: "tooLarge" }, 413) }));
 
   app.get("/api/health", context => {
     context.header("Cache-Control", "no-store");
+    try {
+      database.prepare("SELECT 1").get();
+    } catch {
+      return context.json({ status: "unhealthy", version }, 503);
+    }
     return context.json({ status: "ok", version });
   });
 

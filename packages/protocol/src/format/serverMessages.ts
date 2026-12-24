@@ -32,6 +32,8 @@ export const serverErrorCodeSchema = z.enum([
   "transferIdle",
   "transferTooLong",
   "transferTooBig",
+  /** The server moves only so much in a day, for one address and for everyone together. */
+  "dailyLimitReached",
 ]);
 export type ServerErrorCode = z.infer<typeof serverErrorCodeSchema>;
 

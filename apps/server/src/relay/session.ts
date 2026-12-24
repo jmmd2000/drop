@@ -1,4 +1,5 @@
 import type { ServerErrorCode, ServerMessage } from "@drop/protocol/server";
+import type { DailyBudget } from "../limits/dailyBudget";
 import type { SpeedLimit } from "../limits/speedLimit";
 import { closeClient, type Client } from "./client";
 import { Pipe } from "./pipe";
@@ -21,6 +22,8 @@ export interface SessionLimits {
   maxBytes: number;
   /** The speed limits it has to keep to, its own and any that it shares. */
   speedLimits: SpeedLimit[];
+  /** What everyone can move in a day. */
+  dailyBudget: DailyBudget;
 }
 
 /** Two paired clients, and a pipe each way between them. */
@@ -32,6 +35,7 @@ export class RelaySession {
   private readonly idleTimer: NodeJS.Timeout;
   private readonly maxTimer: NodeJS.Timeout;
   private readonly maxBytes: number;
+  private readonly dailyBudget: DailyBudget;
   private readonly onLimit: (session: RelaySession, code: ServerErrorCode) => void;
   private forwardedBytes = 0;
 
@@ -44,6 +48,7 @@ export class RelaySession {
     this.idleTimer = setTimeout(() => onLimit(this, "transferIdle"), limits.idleMs);
     this.maxTimer = setTimeout(() => onLimit(this, "transferTooLong"), limits.maxMs);
     this.maxBytes = limits.maxBytes;
+    this.dailyBudget = limits.dailyBudget;
     this.onLimit = onLimit;
   }
 
@@ -52,10 +57,14 @@ export class RelaySession {
     return this.fromFirst.waitingBytes + this.fromSecond.waitingBytes;
   }
 
-  /** Passes a binary message on to the other side, unless that would go over the session's byte limit. */
+  /** Passes a binary message on to the other side, unless that would go over a byte limit. */
   forward(from: Client, message: Buffer): void {
     if (this.forwardedBytes + message.length > this.maxBytes) {
       this.onLimit(this, "transferTooBig");
+      return;
+    }
+    if (!this.dailyBudget.spend(from.limitKey, message.length)) {
+      this.onLimit(this, "dailyLimitReached");
       return;
     }
     this.forwardedBytes += message.length;

@@ -1,14 +1,17 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { PROTOCOL_VERSION } from "@drop/protocol/server";
-import { afterEach, describe, expect, test } from "vitest";
-import { startApp, type RunningApp } from "../app";
-import { loadConfig } from "../config";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import type { RunningApp } from "../app";
+import { startTestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
 
 let app: RunningApp;
 
 /** Starts behind a proxy, so each test client can have its own address. */
 async function start(settings: Record<string, string | undefined>): Promise<void> {
-  app = await startApp(loadConfig({ PUBLIC_ORIGIN: "http://localhost", PORT: "0", TRUSTED_PROXIES: "1", ...settings }));
+  app = await startTestApp({ TRUSTED_PROXIES: "1", ...settings });
 }
 
 afterEach(() => app.stop());
@@ -139,5 +142,45 @@ describe("a transfer", () => {
     expect(receiver.binaryMessages).toHaveLength(2);
     expect(sender.messages.at(-1)).toEqual({ type: "error", code: "transferTooBig" });
     expect(receiver.messages.at(-1)).toEqual({ type: "error", code: "transferTooBig" });
+  });
+});
+
+describe("the daily limit", () => {
+  let folder: string;
+
+  beforeEach(async () => {
+    folder = await mkdtemp(path.join(tmpdir(), "drop-data-"));
+  });
+
+  afterEach(() => rm(folder, { recursive: true }));
+
+  test("survives a restart, even for a transfer that was still running", async () => {
+    const settings = { TRUSTED_PROXIES: "0", MAX_BYTES_PER_DAY: "150000", DATABASE_PATH: path.join(folder, "drop.sqlite") };
+    await start(settings);
+    const { sender, receiver } = await TestClient.connectPair(app);
+    sender.socket.send(Buffer.alloc(50_000));
+    sender.socket.send(Buffer.alloc(50_000));
+    await expect.poll(() => receiver.binaryMessages.length).toBe(2);
+    await app.stop();
+
+    await start(settings);
+    const next = await TestClient.connectPair(app);
+    next.sender.socket.send(Buffer.alloc(50_000));
+    next.sender.socket.send(Buffer.alloc(1));
+    await expect.poll(() => next.sender.isClosed && next.receiver.isClosed).toBe(true);
+    expect(next.receiver.binaryMessages).toHaveLength(1);
+    expect(next.sender.messages.at(-1)).toEqual({ type: "error", code: "dailyLimitReached" });
+    expect(next.receiver.messages.at(-1)).toEqual({ type: "error", code: "dailyLimitReached" });
+  });
+
+  test("refuses a new code once it's used up", async () => {
+    await start({ TRUSTED_PROXIES: "0", MAX_BYTES_PER_DAY_PER_ADDRESS: "10" });
+    const { sender, receiver } = await TestClient.connectPair(app);
+    sender.socket.send(Buffer.alloc(10));
+    await expect.poll(() => receiver.binaryMessages.length).toBe(1);
+
+    const refused = await TestClient.connect(app);
+    refused.sendJSON({ type: "claim", version: PROTOCOL_VERSION });
+    await expect.poll(() => refused.messages).toEqual([{ type: "error", code: "dailyLimitReached" }]);
   });
 });

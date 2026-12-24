@@ -1,15 +1,15 @@
 import { MAX_FRAME_BYTES } from "@drop/protocol/server";
 import { afterEach, describe, expect, test } from "vitest";
-import { startApp, type RunningApp } from "../app";
-import { loadConfig } from "../config";
+import type { RunningApp } from "../app";
 import { startSlowProxy, type SlowProxy } from "../testing/slowProxy";
+import { startTestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
 
 let app: RunningApp;
 let proxy: SlowProxy | undefined;
 
 async function start(settings: Record<string, string>): Promise<void> {
-  app = await startApp(loadConfig({ PUBLIC_ORIGIN: "http://localhost", PORT: "0", ...settings }));
+  app = await startTestApp(settings);
 }
 
 afterEach(async () => {

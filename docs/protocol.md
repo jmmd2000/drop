@@ -31,17 +31,18 @@ The server answers with these:
 | `peerLeft` |                             | The other side has gone                                             |
 | `error`    | `code`                      | The server ended the connection, and why                            |
 
-| Error code        | Meaning                                                                   |
-| ----------------- | ------------------------------------------------------------------------- |
-| `protocolError`   | A message the server doesn't accept, or none in time                      |
-| `upgradeRequired` | The client's `version` is not the server's, which is 1                    |
-| `notFound`        | Nobody is waiting on that room number                                     |
-| `expired`         | Nobody joined within 10 minutes                                           |
-| `busy`            | Every room number or every transfer slot is taken                         |
-| `rateLimited`     | Too many connections, claims or joins, from this address or from everyone |
-| `transferIdle`    | Nothing moved between the two sides for 15 minutes                        |
-| `transferTooLong` | The transfer took more than 12 hours                                      |
-| `transferTooBig`  | The transfer moved more bytes than the server allows                      |
+| Error code          | Meaning                                                                        |
+| ------------------- | ------------------------------------------------------------------------------ |
+| `protocolError`     | A message the server doesn't accept, or none in time                           |
+| `upgradeRequired`   | The client's `version` is not the server's, which is 1                         |
+| `notFound`          | Nobody is waiting on that room number                                          |
+| `expired`           | Nobody joined within 10 minutes                                                |
+| `busy`              | Every room number or every transfer slot is taken                              |
+| `rateLimited`       | Too many connections, claims or joins, from this address or from everyone      |
+| `transferIdle`      | Nothing moved between the two sides for 15 minutes                             |
+| `transferTooLong`   | The transfer took more than 12 hours                                           |
+| `transferTooBig`    | The transfer moved more bytes than the server allows                           |
+| `dailyLimitReached` | This address, or everyone together, has used up what the server moves in a day |
 
 The server sends a WebSocket ping every 25 seconds, and drops a client that has sent nothing at all since the last one. It ends a transfer when nothing has moved for 15 minutes, and after 12 hours in any case.
 

@@ -39,6 +39,8 @@ The server answers with these:
 | `expired`         | Nobody joined within 10 minutes                        |
 | `busy`            | Every room number or every transfer slot is taken      |
 
+After `paired`, the server passes each binary message to the other side without reading it. A text message, or a binary message over 64,030 bytes, ends the connection. When one side falls behind, the server stops reading from the other until it catches up.
+
 A room number can be joined once. The server removes it at the first join, so each code gives an attacker one guess. A join that is refused as `busy` doesn't use the room number up.
 
 ## Key exchange

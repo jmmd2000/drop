@@ -34,6 +34,15 @@ export class RelayHub {
     this.waitingRooms = new WaitingRooms(config.MAX_WAITING_CODES, config.CODE_LIFETIME_SECONDS * 1000, room => this.refuse(room.owner, "expired"));
   }
 
+  /** How many bytes the server holds because clients haven't taken them yet. */
+  get waitingBytes(): number {
+    let total = 0;
+    for (const session of this.sessions) {
+      total += session.waitingBytes;
+    }
+    return total;
+  }
+
   get counts(): { connections: number; waiting: number; transfers: number } {
     return { connections: this.clients.size, waiting: this.waitingRooms.count, transfers: this.sessions.size };
   }
@@ -73,6 +82,13 @@ export class RelayHub {
         this.refuse(client, "protocolError");
         return;
       case "paired":
+        if (isBinary) {
+          // ws gives every message as one Buffer, unless its binaryType is changed.
+          client.phase.session.forward(client, data as Buffer);
+        } else {
+          this.refuse(client, "protocolError");
+        }
+        return;
       case "closed":
         return;
     }

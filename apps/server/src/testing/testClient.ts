@@ -7,11 +7,16 @@ import type { RunningApp } from "../app";
 export class TestClient {
   readonly socket: WebSocket;
   readonly messages: ServerMessage[] = [];
+  readonly binaryMessages: Buffer[] = [];
 
   private constructor(socket: WebSocket) {
     this.socket = socket;
     socket.on("message", (data, isBinary) => {
-      if (!isBinary) this.messages.push(serverMessageSchema.parse(JSON.parse(data.toString())));
+      if (isBinary) {
+        this.binaryMessages.push(data as Buffer);
+      } else {
+        this.messages.push(serverMessageSchema.parse(JSON.parse(data.toString())));
+      }
     });
   }
 
@@ -19,6 +24,17 @@ export class TestClient {
     const client = new TestClient(new WebSocket(`ws://localhost:${app.port}/ws`));
     await once(client.socket, "open");
     return client;
+  }
+
+  /** Two clients that the server has paired. */
+  static async connectPair(app: RunningApp): Promise<{ sender: TestClient; receiver: TestClient }> {
+    const sender = await TestClient.connect(app);
+    const receiver = await TestClient.connect(app);
+    receiver.join(await sender.claim());
+    while (sender.messages.at(-1)?.type !== "paired") {
+      await once(sender.socket, "message");
+    }
+    return { sender, receiver };
   }
 
   get isClosed(): boolean {

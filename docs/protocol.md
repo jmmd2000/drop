@@ -46,9 +46,10 @@ Only one side ever encrypts with each key, so a counter used as the nonce can ne
 
 Every binary message between the two sides is a frame. Its first byte is the frame type, and each type has a fixed layout. Numbers in frames are big-endian. Types are numbered in the order they are added.
 
-| Type | Name    | Body                                                        |
-| ---- | ------- | ----------------------------------------------------------- |
-| 1    | control | 8-byte counter, then the encrypted JSON and its 16-byte tag |
+| Type | Name    | Body                                                                                                                                                 |
+| ---- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | control | 8-byte counter, then the encrypted JSON and its 16-byte tag                                                                                          |
+| 2    | chunk   | 4-byte file number, 8-byte chunk number, 1 byte that is 1 for the file's last chunk and 0 for any other, then the encrypted data and its 16-byte tag |
 
 A frame of an unknown type, or of the wrong size, is refused.
 
@@ -61,3 +62,17 @@ A control message is JSON of at most 64,000 bytes, so a whole control frame is a
 - The AAD is `drop/1/control`.
 
 Each direction counts its own messages from 0. The receiver accepts only the next counter, so a repeated, missing or reordered message fails. A message that fails its tag check, isn't JSON, or isn't a message the receiver expects also fails. Any failure ends the session.
+
+## File chunks
+
+A file is cut into chunks of 64,000 bytes, and the last chunk holds what is left. A file that is an exact multiple of 64,000 bytes has no extra empty chunk. An empty file is one empty last chunk. A full chunk frame is 64,030 bytes.
+
+Files are numbered from 0 in the order they are offered, and each file's chunks are numbered from 0. Each chunk is encrypted with AES-256-GCM:
+
+- The key is `data`.
+- The nonce is the 4-byte file number, then the 8-byte chunk number. A file number is used once in a session, because sending it again would repeat a nonce.
+- The AAD is `drop/1/chunk`, then the 13 bytes of the frame between the type byte and the encrypted data.
+
+The receiver knows each file's size before it starts, so it knows how many chunks to expect and the size of each. It accepts only the next chunk of the current file. A chunk that is moved, swapped, repeated, changed or missing fails, and so does one with the wrong size or the wrong last-chunk byte. Any failure ends the session.
+
+Each side works out the SHA-256 of the unencrypted file as the chunks go past.

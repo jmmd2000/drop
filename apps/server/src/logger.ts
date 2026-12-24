@@ -1,6 +1,8 @@
-export type LogEvent = "started" | "stopping";
+import type { ServerErrorCode } from "@drop/protocol/server";
 
-/** Writes one line of JSON. Details can only be numbers, so an address or a code can't end up in a log. */
-export function logEvent(event: LogEvent, details: Record<string, number> = {}): void {
+export type LogEvent = "started" | "stopping" | "transferStarted" | "transferEnded" | "refused";
+
+/** Writes one line of JSON. Details can only be numbers and error codes, so an address or a room number can't end up in a log. */
+export function logEvent(event: LogEvent, details: Record<string, number | ServerErrorCode> = {}): void {
   process.stdout.write(`${JSON.stringify({ time: new Date().toISOString(), event, ...details })}\n`);
 }

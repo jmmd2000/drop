@@ -15,7 +15,7 @@ export interface RunningApp {
 
 /** Starts the HTTP server and the relay, and resolves once it accepts connections. */
 export async function startApp(config: Config): Promise<RunningApp> {
-  const hub = new RelayHub();
+  const hub = new RelayHub(config);
   // Encrypted data doesn't compress, so compression would only cost time.
   const webSocketServer = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false });
   const server = serve({ fetch: createHTTPApp(config, hub).fetch, port: config.PORT, websocket: { server: webSocketServer } });

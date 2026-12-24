@@ -52,5 +52,6 @@ export default defineConfig(
   forbidImports(["packages/protocol/src/format/**", "packages/protocol/src/server.ts"], ["crypto", "session"]),
   forbidImports(["packages/protocol/src/crypto/**"], ["session"]),
   // The server never encrypts or decrypts anything. Its tests use a real client.
-  forbidImports(["apps/server/src/**"], ["@drop/protocol/client"], ["**/*.test.ts"])
+  forbidImports(["apps/server/src/**"], ["@drop/protocol/client"], ["**/*.test.ts"]),
+  forbidImports(["apps/cli/src/**"], ["@drop/protocol/server"])
 );

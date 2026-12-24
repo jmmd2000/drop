@@ -4,6 +4,9 @@ import { DropError } from "./errors";
 export const FrameType = {
   control: 1,
   chunk: 2,
+  publicValue: 3,
+  confirmation: 4,
+  wrongCode: 5,
 } as const;
 
 /**
@@ -17,6 +20,11 @@ export const AES_GCM_TAG_BYTES = 16;
 
 /** The most file data one chunk can hold. Every chunk of a file but the last is exactly this size. */
 export const CHUNK_BYTES = 64_000;
+
+/** An uncompressed P-256 point. */
+const PUBLIC_VALUE_BYTES = 65;
+/** An HMAC-SHA256. */
+const CONFIRMATION_BYTES = 32;
 
 const COUNTER_BYTES = 8;
 const FILE_NUMBER_BYTES = 4;
@@ -47,7 +55,43 @@ export interface ChunkFrame {
   ciphertext: Uint8Array<ArrayBuffer>;
 }
 
-export type Frame = ControlFrame | ChunkFrame;
+/** One side's half of the key exchange. */
+export interface PublicValueFrame {
+  type: "publicValue";
+  value: Uint8Array<ArrayBuffer>;
+}
+
+/** Proof that one side worked out the same key. */
+export interface ConfirmationFrame {
+  type: "confirmation";
+  mac: Uint8Array<ArrayBuffer>;
+}
+
+/** Tells the receiver that its confirmation didn't match. */
+export interface WrongCodeFrame {
+  type: "wrongCode";
+}
+
+export type Frame = ControlFrame | ChunkFrame | PublicValueFrame | ConfirmationFrame | WrongCodeFrame;
+
+function encodeSimpleFrame(type: number, body: Uint8Array): Uint8Array<ArrayBuffer> {
+  const frame = new Uint8Array(1 + body.length);
+  frame[0] = type;
+  frame.set(body, 1);
+  return frame;
+}
+
+export function encodePublicValueFrame(value: Uint8Array): Uint8Array<ArrayBuffer> {
+  return encodeSimpleFrame(FrameType.publicValue, value);
+}
+
+export function encodeConfirmationFrame(mac: Uint8Array): Uint8Array<ArrayBuffer> {
+  return encodeSimpleFrame(FrameType.confirmation, mac);
+}
+
+export function encodeWrongCodeFrame(): Uint8Array<ArrayBuffer> {
+  return Uint8Array.of(FrameType.wrongCode);
+}
 
 /** Builds a control frame containing the type byte, the counter as 8 BE bytes, then the encrypted message */
 export function encodeControlFrame(counter: number, ciphertext: Uint8Array): Uint8Array<ArrayBuffer> {
@@ -101,6 +145,10 @@ function decodeChunkBody(body: Uint8Array<ArrayBuffer>): ChunkFrame {
   return { type: "chunk", position, ciphertext: body.subarray(CHUNK_POSITION_BYTES) };
 }
 
+function checkLength(body: Uint8Array, length: number): void {
+  if (body.length !== length) throw new DropError("corrupt", "A handshake frame is the wrong size");
+}
+
 /**
  * Reads a frame from the peer. Everything in it is untrusted.
  * Throws for an unknown type or wrong sized frame.
@@ -112,6 +160,15 @@ export function decodeFrame(frame: Uint8Array<ArrayBuffer>): Frame {
       return decodeControlBody(body);
     case FrameType.chunk:
       return decodeChunkBody(body);
+    case FrameType.publicValue:
+      checkLength(body, PUBLIC_VALUE_BYTES);
+      return { type: "publicValue", value: body };
+    case FrameType.confirmation:
+      checkLength(body, CONFIRMATION_BYTES);
+      return { type: "confirmation", mac: body };
+    case FrameType.wrongCode:
+      checkLength(body, 0);
+      return { type: "wrongCode" };
     case undefined:
     default:
       throw new DropError("corrupt", `Unknown frame type ${frame[0]}`);

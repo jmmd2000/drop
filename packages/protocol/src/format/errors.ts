@@ -2,6 +2,10 @@ import type { ServerErrorCode } from "./serverMessages";
 
 export type DropErrorCode =
   | ServerErrorCode
+  /** The two sides have different codes. */
+  | "wrongCode"
+  /** The other side left, or the connection dropped. */
+  | "connectionLost"
   /** Something from the other side failed a check, so none of it can be trusted. */
   | "corrupt";
 

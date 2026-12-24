@@ -21,6 +21,11 @@ export interface FileSink {
 export type SinkFactory = (file: OfferedFile, fileNumber: number) => Promise<FileSink>;
 
 export type TransferEvent =
+  /** The sender has a code to share, and it lasts this long. */
+  | { type: "codeReady"; code: string; expiresInMs: number }
+  /** Both sides are there, with the same code. */
+  | { type: "connected" }
+  | { type: "accepted" }
   /** Progress over every file. Both sides count what the receiver has written. */
   | ({ type: "progress" } & Progress)
   /** Both sides have the same file. The hash is its SHA-256 as hex. */

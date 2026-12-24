@@ -149,9 +149,13 @@ After `accept`, the files go one after another. For each file:
 
 The sender stops when 128 chunks are out with no acknowledgement, which is about 8 MB. A client that has more than 192 frames waiting to be read ends the session, because an honest peer never gets that far ahead.
 
+The handshake, the choice of path and the offer must all arrive within 30 seconds of being paired, or the session ends. A person can then take any time to answer the offer.
+
+While the sender waits for an answer, it ends the session if it hears nothing from the receiver for 60 seconds. An answer is due when 8 or more chunks are out, and after `fileSent` and `done`. The WebSocket pings can't show this, because a browser tab that has hung still answers them.
+
 ## Cancelling
 
-Either side can end the session at any point after it's paired. It sends `cancel` with the reason `cancelled`, waits at most one second for that to go out, then closes. During the handshake there are no keys yet, so it sends a `cancelled` frame instead. The server can read that frame, and could forge one, but it could also just drop the connection.
+Either side can end the session at any point after it's paired. It sends `cancel` with a reason, `cancelled` when a person did it or `stalled` when the other side stopped answering. It waits at most one second for that to go out, then closes. During the handshake there are no keys yet, so it sends a `cancelled` frame instead. The server can read that frame, and could forge one, but it could also just drop the connection.
 
 A client reads all the time, even while a person is deciding, so it sees a cancel at once. A receiver that is cancelled removes the file it was writing.
 

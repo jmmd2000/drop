@@ -3,6 +3,7 @@ import { DropError, receiveOverRelay, sendOverRelay, type FileSource, type SinkF
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { startApp, type RunningApp } from "../app";
 import { loadConfig } from "../config";
+import { TestClient } from "../testing/testClient";
 
 let app: RunningApp;
 let siteURL: string;
@@ -73,6 +74,26 @@ test("a code with a mistake in it never reaches the server", async () => {
 test("a server that isn't there gives a clear error", async () => {
   const receiving = receiveOverRelay({ siteURL: "http://localhost:1", code: "75-rib-security", decide: async () => null, onEvent: ignoreEvents });
   await expect(receiving).rejects.toThrow(new DropError("serverUnreachable", "Could not connect to http://localhost:1"));
+});
+
+test("a client that joins and says nothing is dropped, and frees the transfer slot", async () => {
+  let silent: TestClient | undefined;
+  const sending = sendOverRelay({
+    siteURL,
+    files: [createSource(randomBytes(10))],
+    timeLimits: { meetingMs: 200, stallMs: 60_000 },
+    onEvent: event => {
+      if (event.type !== "codeReady") return;
+      const [roomNumber = ""] = event.code.split("-");
+      void TestClient.connect(app).then(client => {
+        silent = client;
+        client.join(roomNumber);
+      });
+    },
+  });
+  await expect(sending).rejects.toMatchObject({ code: "stalled" });
+  await expect.poll(() => silent?.isClosed).toBe(true);
+  expect(app.hub.counts).toEqual({ connections: 0, waiting: 0, transfers: 0 });
 });
 
 describe("cancelling", () => {

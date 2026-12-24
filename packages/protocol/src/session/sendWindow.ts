@@ -2,6 +2,8 @@ import { DropError } from "../format/errors";
 
 /** The most chunks a sender has out that the receiver hasn't written yet. That is about 8 MB. */
 export const SEND_WINDOW_CHUNKS = 128;
+/** How many chunks the receiver writes before it says so. */
+export const ACKNOWLEDGE_EVERY_CHUNKS = 8;
 
 /** Keeps the sender from getting too far ahead of the receiver, so nothing on the way has to hold much. */
 export class SendWindow {
@@ -17,6 +19,11 @@ export class SendWindow {
       await new Promise<void>(resolve => (this.wake = resolve));
     }
     if (this.failure) throw this.failure;
+  }
+
+  /** Whether enough chunks are out that the receiver has to acknowledge some. */
+  get isAcknowledgementDue(): boolean {
+    return this.chunksOut.length >= ACKNOWLEDGE_EVERY_CHUNKS;
   }
 
   addChunk(bytes: number): void {

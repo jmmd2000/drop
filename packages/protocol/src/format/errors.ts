@@ -13,6 +13,8 @@ export type DropErrorCode =
   | "declined"
   /** A person stopped the transfer. */
   | "cancelled"
+  /** The other side is connected, but has stopped answering. */
+  | "stalled"
   /** The other side left, or the connection dropped. */
   | "connectionLost"
   /** Something from the other side failed a check, so none of it can be trusted. */

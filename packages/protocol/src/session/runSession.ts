@@ -1,8 +1,11 @@
+import { DropError } from "../format/errors";
 import { encodeCancelledFrame } from "../format/frames";
-import { runCancellable, cancelledHere } from "./cancelling";
+import { cancelReasonSchema, type CancelReason } from "../format/peerMessages";
+import { cancelledHere, runCancellable } from "./cancelling";
 import type { TransferEvent } from "./files";
-import { meetAsReceiver, meetAsSender } from "./meeting";
-import type { PeerChannel, PeerRole } from "./peerChannel";
+import type { Meeting } from "./meeting";
+import type { PeerChannel } from "./peerChannel";
+import { DEFAULT_TIME_LIMITS, runWithin, type TimeLimits } from "./timeLimits";
 import type { Transport } from "./transport";
 
 /** A path to the peer can be stuck, so telling it something must not take longer than this. */
@@ -14,28 +17,44 @@ export interface SessionOptions {
   onEvent: (event: TransferEvent) => void;
   /** Aborting it cancels the transfer, and the other side is told. */
   signal?: AbortSignal;
+  timeLimits?: TimeLimits;
+}
+
+/** The reason to give the other side for a failure on this side, or null if it has no use for one. */
+function reasonForPeer(error: unknown): CancelReason | null {
+  if (!(error instanceof DropError) || error.isFromPeer) return null;
+  return cancelReasonSchema.safeParse(error.code).data ?? null;
 }
 
 /** Meets the other side, runs the body, and closes the transport however that ends. */
-export async function runSession<Result>(role: PeerRole, options: SessionOptions, body: (channel: PeerChannel) => Promise<Result>): Promise<Result> {
-  const { transport, code, onEvent, signal } = options;
+export async function runSession<Result>(options: SessionOptions, meet: () => Promise<Meeting>, body: (meeting: Meeting) => Promise<Result>): Promise<Result> {
+  const { transport, onEvent, signal, timeLimits = DEFAULT_TIME_LIMITS } = options;
   let channel: PeerChannel | null = null;
-  let telling = Promise.resolve();
 
+  const tellPeer = (reason: CancelReason): Promise<void> => {
+    const sent = channel ? channel.send({ type: "cancel", reason }) : transport.send(encodeCancelledFrame());
+    return finishWithin(TELL_PEER_WITHIN_MS, sent);
+  };
+  let cancelling = Promise.resolve();
   const cancel = (): void => {
-    const sent = channel ? channel.send({ type: "cancel", reason: "cancelled" }) : transport.send(encodeCancelledFrame());
-    telling = finishWithin(TELL_PEER_WITHIN_MS, sent).then(() => transport.close());
+    cancelling = tellPeer("cancelled").then(() => transport.close());
     channel?.end(cancelledHere());
   };
 
   try {
     return await runCancellable(signal, cancel, async () => {
-      channel = role === "sender" ? await meetAsSender(transport, code) : await meetAsReceiver(transport, code);
+      const meeting = await runWithin(timeLimits.meetingMs, () => transport.close(), meet);
+      channel = meeting.channel;
       onEvent({ type: "connected" });
-      return body(channel);
+      return body(meeting);
     });
+  } catch (error) {
+    const reason = reasonForPeer(error);
+    // A person's cancel has been passed on already, by the time it ends up here.
+    if (channel && reason && reason !== "cancelled") await tellPeer(reason);
+    throw error;
   } finally {
-    await telling;
+    await cancelling;
     transport.close();
   }
 }

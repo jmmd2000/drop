@@ -2,12 +2,11 @@ import { FileOpener } from "../crypto/fileChunks";
 import { DropError } from "../format/errors";
 import type { OfferedFile } from "../format/peerMessages";
 import { totalSize, type FileSink, type SinkFactory, type TransferEvent } from "./files";
+import { meetAsReceiver } from "./meeting";
 import type { PeerChannel } from "./peerChannel";
 import { ProgressMeter } from "./progressMeter";
 import { runSession, type SessionOptions } from "./runSession";
-
-/** How often the receiver tells the sender what it has written. */
-const ACKNOWLEDGE_EVERY_CHUNKS = 8;
+import { ACKNOWLEDGE_EVERY_CHUNKS } from "./sendWindow";
 
 export interface ReceiveOptions extends SessionOptions {
   /** Shows the offer to the person. Resolves with where to put the files, or null to decline them. The signal aborts when there is nothing left to decide. */
@@ -78,9 +77,9 @@ class FileReceiver {
 
 /** Meets the sender, answers its offer and receives the files. Resolves with false if they were declined. Always closes the transport. */
 export async function receiveFiles(options: ReceiveOptions): Promise<boolean> {
-  const { decide, onEvent } = options;
-  return runSession("receiver", options, async channel => {
-    const { files } = await channel.expect("offer");
+  const { transport, code, decide, onEvent } = options;
+  const meet = () => meetAsReceiver(transport, code);
+  return runSession(options, meet, async ({ channel, files }) => {
     const createSink = await channel.waitFor(decide(files, channel.endSignal));
     if (!createSink) {
       await channel.send({ type: "decline" });

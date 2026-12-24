@@ -112,8 +112,8 @@ describe("a peer that doesn't follow the rules", () => {
     const [attackerSide, receiverSide] = createTransportPair();
     const { stored, createSink } = createMemorySinks();
     const receiving = receiveFiles({ transport: receiverSide, code: CODE, decide: async () => createSink, onEvent: ignoreEvents });
-    const channel = await meetAsSender(attackerSide, CODE);
-    await channel.send({ type: "offer", files: offered });
+    const sources = offered.map(file => ({ ...file, read: () => createMemorySource(file.name, 0).read() }));
+    const { channel } = await meetAsSender(attackerSide, CODE, sources);
     await channel.expect("accept");
     return { channel, receiving, stored };
   }
@@ -140,8 +140,7 @@ describe("a peer that doesn't follow the rules", () => {
   test("a receiver that confirms a different file ends the sender", async () => {
     const [senderSide, attackerSide] = createTransportPair();
     const sending = sendFiles({ transport: senderSide, code: CODE, files: [file], onEvent: ignoreEvents });
-    const channel = await meetAsReceiver(attackerSide, CODE);
-    await channel.expect("offer");
+    const { channel } = await meetAsReceiver(attackerSide, CODE);
     await channel.send({ type: "accept" });
     await channel.send({ type: "fileReceived", fileNumber: 0, hash: "0".repeat(64) });
     await expect(sending).rejects.toMatchObject({ code: "corrupt" });

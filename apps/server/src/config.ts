@@ -20,6 +20,9 @@ export const configSchema = z.object({
   /** 1 when a reverse proxy is in front, 0 when clients connect straight to this server. */
   TRUSTED_PROXIES: z.coerce.number().int().min(0).max(1).default(0),
 
+  /** Refuses new transfers, and leaves everything else working. */
+  RELAY_PAUSED: z.stringbool().default(false),
+
   /** How many connections can be open at once. */
   MAX_CONNECTIONS: z.coerce.number().int().positive().default(1000),
   MAX_CONNECTIONS_PER_ADDRESS: z.coerce.number().int().positive().default(8),
@@ -54,6 +57,8 @@ export const configSchema = z.object({
   TRANSFER_IDLE_SECONDS: secondsSchema.default(900),
   /** How long a transfer can take in all. */
   TRANSFER_MAX_SECONDS: secondsSchema.default(43_200),
+  /** How long running transfers get to finish when the server stops. */
+  SHUTDOWN_GRACE_SECONDS: secondsSchema.default(25),
 });
 
 export type Config = z.infer<typeof configSchema>;

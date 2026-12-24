@@ -1,6 +1,6 @@
 import type { ServerErrorCode } from "@drop/protocol/server";
 
-export type LogEvent = "started" | "stopping" | "transferStarted" | "transferEnded" | "refused" | "usageNotSaved";
+export type LogEvent = "started" | "stopping" | "transferStarted" | "transferEnded" | "refused" | "usageNotSaved" | "transfersCutOff";
 
 /** Writes one line of JSON. Details can only be numbers and error codes, so an address or a room number can't end up in a log. */
 export function logEvent(event: LogEvent, details: Record<string, number | ServerErrorCode> = {}): void {

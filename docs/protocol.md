@@ -43,6 +43,8 @@ The server answers with these:
 | `transferTooLong`   | The transfer took more than 12 hours                                           |
 | `transferTooBig`    | The transfer moved more bytes than the server allows                           |
 | `dailyLimitReached` | This address, or everyone together, has used up what the server moves in a day |
+| `paused`            | The host has stopped new transfers for now                                     |
+| `serverStopping`    | The server is stopping. Running transfers get 25 seconds to finish             |
 
 The server sends a WebSocket ping every 25 seconds, and drops a client that has sent nothing at all since the last one. It ends a transfer when nothing has moved for 15 minutes, and after 12 hours in any case.
 

@@ -11,11 +11,13 @@ function loadConfigOrExit(): Config {
   }
 }
 
-const app = await startApp(loadConfigOrExit());
+const config = loadConfigOrExit();
+const app = await startApp(config);
 logEvent("started", { port: app.port });
 
 async function shutDown(): Promise<void> {
   logEvent("stopping", app.hub.counts);
+  await app.hub.drain(config.SHUTDOWN_GRACE_SECONDS * 1000);
   await app.stop();
   process.exit(0);
 }

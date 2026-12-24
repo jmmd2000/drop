@@ -40,6 +40,11 @@ export class WaitingRooms {
     return room;
   }
 
+  /** Every room, as a copy, so rooms can be closed while going through it. */
+  all(): WaitingRoom[] {
+    return [...this.rooms.values()];
+  }
+
   find(roomNumber: string): WaitingRoom | null {
     return this.rooms.get(roomNumber) ?? null;
   }

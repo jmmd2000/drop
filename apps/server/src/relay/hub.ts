@@ -14,6 +14,18 @@ import { WaitingRooms } from "./waitingRooms";
 
 type ReadResult = { ok: true; message: ClientMessage } | { ok: false; code: ServerErrorCode };
 
+/** How long clients get to hear why they were closed when the server stops. */
+const GOODBYE_MS = 1000;
+const CHECK_EVERY_MS = 50;
+
+/** Waits for something to become true, for a limited time. */
+async function waitUntil(isTrue: () => boolean, limitMs: number): Promise<void> {
+  const deadline = performance.now() + limitMs;
+  while (!isTrue() && performance.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, CHECK_EVERY_MS));
+  }
+}
+
 function readClientMessage(data: RawData): ReadResult {
   let value: unknown;
   try {
@@ -41,6 +53,7 @@ export class RelayHub {
   private readonly totalJoinLimiter: RateLimiter;
   private readonly totalSpeedLimit: SpeedLimit;
   private readonly dailyBudget: DailyBudget;
+  private isStopping = false;
 
   constructor(config: Config, dailyBudget: DailyBudget) {
     this.config = config;
@@ -81,6 +94,21 @@ export class RelayHub {
 
     socket.on("message", (data, isBinary) => this.handleMessage(client, data, isBinary));
     socket.on("close", () => this.handleClose(client));
+  }
+
+  /** Takes no new transfers, and lets the running ones finish. Any that are left when the time is up are ended with a reason. */
+  async drain(graceMs: number): Promise<void> {
+    this.isStopping = true;
+    for (const room of this.waitingRooms.all()) {
+      this.refuse(room.owner, "serverStopping");
+    }
+    await waitUntil(() => this.sessions.size === 0, graceMs);
+
+    if (this.sessions.size > 0) logEvent("transfersCutOff", { transfers: this.sessions.size });
+    for (const session of [...this.sessions]) {
+      this.endSession(session, { reason: "stopped", code: "serverStopping" });
+    }
+    await waitUntil(() => this.clients.size === 0, GOODBYE_MS);
   }
 
   /** Cuts off every client. */
@@ -137,6 +165,12 @@ export class RelayHub {
     }
   }
 
+  /** Why no transfer can start now, or null when one can. */
+  private get closedReason(): ServerErrorCode | null {
+    if (this.isStopping) return "serverStopping";
+    return this.config.RELAY_PAUSED ? "paused" : null;
+  }
+
   private handleFirstMessage(client: Client, data: RawData, isBinary: boolean): void {
     if (isBinary) {
       this.refuse(client, "protocolError");
@@ -145,6 +179,10 @@ export class RelayHub {
     const result = readClientMessage(data);
     if (!result.ok) {
       this.refuse(client, result.code);
+      return;
+    }
+    if (this.closedReason) {
+      this.refuse(client, this.closedReason);
       return;
     }
     if (result.message.type === "claim") {

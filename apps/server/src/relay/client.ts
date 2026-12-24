@@ -9,6 +9,8 @@ export type ClientPhase = { name: "connected"; firstMessageTimer: NodeJS.Timeout
 
 export interface Client {
   socket: WebSocket;
+  /** What limits count this client by. */
+  limitKey: string;
   heartbeat: Heartbeat;
   phase: ClientPhase;
 }

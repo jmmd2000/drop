@@ -1,0 +1,102 @@
+import { PROTOCOL_VERSION } from "@drop/protocol/server";
+import { afterEach, describe, expect, test } from "vitest";
+import { startApp, type RunningApp } from "../app";
+import { loadConfig } from "../config";
+import { TestClient } from "../testing/testClient";
+
+let app: RunningApp;
+
+/** Starts behind a proxy, so each test client can have its own address. */
+async function start(settings: Record<string, string | undefined>): Promise<void> {
+  app = await startApp(loadConfig({ PUBLIC_ORIGIN: "http://localhost", PORT: "0", TRUSTED_PROXIES: "1", ...settings }));
+}
+
+afterEach(() => app.stop());
+
+function connectFrom(forwardedFor: string): Promise<TestClient> {
+  return TestClient.connect(app, { headers: { "x-forwarded-for": forwardedFor } });
+}
+
+/** Sends a join, waits for the answer, and gives its type or its error code. */
+async function join(address: string, roomNumber: string): Promise<string> {
+  const client = await connectFrom(address);
+  client.join(roomNumber);
+  await expect.poll(() => client.messages.length).toBe(1);
+  const [answer] = client.messages;
+  client.socket.terminate();
+  return answer?.type === "error" ? answer.code : (answer?.type ?? "nothing");
+}
+
+describe("joins", () => {
+  test("are limited for each address, and a made-up forwarded address doesn't help", async () => {
+    await start({ JOINS_PER_MINUTE_PER_ADDRESS: "2" });
+    expect(await join("6.6.6.1, 1.1.1.1", "18")).toBe("notFound");
+    expect(await join("6.6.6.2, 1.1.1.1", "18")).toBe("notFound");
+    expect(await join("6.6.6.3, 1.1.1.1", "18")).toBe("rateLimited");
+    expect(await join("2.2.2.2", "18")).toBe("notFound");
+  });
+
+  test("are limited over everyone, and a refused one leaves the code working", async () => {
+    await start({ JOINS_PER_MINUTE: "1" });
+    const first = await connectFrom("1.1.1.1");
+    const second = await connectFrom("1.1.1.2");
+    const firstRoom = await first.claim();
+    const secondRoom = await second.claim();
+
+    expect(await join("2.2.2.1", firstRoom)).toBe("paired");
+    expect(await join("2.2.2.2", secondRoom)).toBe("rateLimited");
+    expect(app.hub.counts.waiting).toBe(1);
+  });
+
+  test("of numbers that nobody is waiting on don't use up the limit over everyone", async () => {
+    await start({ JOINS_PER_MINUTE: "1" });
+    const sender = await connectFrom("1.1.1.1");
+    const roomNumber = await sender.claim();
+    const emptyRoom = roomNumber === "18" ? "26" : "18";
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      expect(await join(`3.3.3.${attempt}`, emptyRoom)).toBe("notFound");
+    }
+    expect(await join("2.2.2.2", roomNumber)).toBe("paired");
+  });
+});
+
+test("claims are limited for each address", async () => {
+  await start({ CLAIMS_PER_MINUTE_PER_ADDRESS: "1" });
+  await (await connectFrom("1.1.1.1")).claim();
+  const refused = await connectFrom("1.1.1.1");
+  refused.sendJSON({ type: "claim", version: PROTOCOL_VERSION });
+  await expect.poll(() => refused.messages).toEqual([{ type: "error", code: "rateLimited" }]);
+  await expect((await connectFrom("2.2.2.2")).claim()).resolves.toMatch(/^\d+$/);
+});
+
+describe("connections", () => {
+  test.each([
+    { limit: "from one address", settings: { MAX_CONNECTIONS_PER_ADDRESS: "2" }, addresses: ["1.1.1.1", "1.1.1.1", "1.1.1.1"] },
+    { limit: "in all", settings: { MAX_CONNECTIONS: "2" }, addresses: ["1.1.1.1", "2.2.2.2", "3.3.3.3"] },
+  ])("$limit are capped, and one that closes makes room", async ({ settings, addresses }) => {
+    await start(settings);
+    const [firstAddress = "", secondAddress = "", thirdAddress = ""] = addresses;
+    const first = await connectFrom(firstAddress);
+    await connectFrom(secondAddress);
+    const refused = await connectFrom(thirdAddress);
+    await expect.poll(() => refused.isClosed).toBe(true);
+    expect(refused.messages).toEqual([{ type: "error", code: "rateLimited" }]);
+
+    first.socket.close();
+    await expect.poll(() => app.hub.counts.connections).toBe(1);
+    await expect((await connectFrom(thirdAddress)).claim()).resolves.toMatch(/^\d+$/);
+  });
+
+  test("with no forwarded address are refused when a proxy is expected", async () => {
+    await start({});
+    const attempt = TestClient.connect(app);
+    await expect(attempt).rejects.toThrow("400");
+    expect(app.hub.counts.connections).toBe(0);
+  });
+});
+
+test("the health check still answers without a forwarded address", async () => {
+  await start({});
+  const response = await fetch(`http://localhost:${app.port}/api/health`);
+  expect(response.status).toBe(200);
+});

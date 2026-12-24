@@ -12,6 +12,7 @@ const MESSAGES: Record<DropErrorCode, string> = {
   invalidCode: "That code has a mistake in it. Check the number and the spelling of the words.",
   notFound: "Nobody is waiting with that code. It may have run out or been used.",
   protocolError: "The server and this tool don't understand each other.",
+  rateLimited: "Too many tries. Wait a minute, then try again.",
   readFailed: "A file can't be read.",
   saveFailed: "A file can't be saved.",
   serverUnreachable: "The server can't be reached. Check its address and your connection.",

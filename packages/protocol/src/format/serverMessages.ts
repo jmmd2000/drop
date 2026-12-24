@@ -26,6 +26,8 @@ export const serverErrorCodeSchema = z.enum([
   "expired",
   /** Every room or every transfer slot is taken. */
   "busy",
+  /** This client, or everyone together, has tried too often. */
+  "rateLimited",
   /** Nothing has moved between the two sides for too long. */
   "transferIdle",
   "transferTooLong",

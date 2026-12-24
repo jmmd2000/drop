@@ -11,6 +11,18 @@ export const configSchema = z.object({
   PUBLIC_ORIGIN: z.url({ protocol: /^https?$/ }).transform(value => new URL(value).origin),
   /** 0 picks any free port. */
   PORT: z.coerce.number().int().min(0).max(65_535).default(3000),
+  /** 1 when a reverse proxy is in front, 0 when clients connect straight to this server. */
+  TRUSTED_PROXIES: z.coerce.number().int().min(0).max(1).default(0),
+
+  /** How many connections can be open at once. */
+  MAX_CONNECTIONS: z.coerce.number().int().positive().default(1000),
+  MAX_CONNECTIONS_PER_ADDRESS: z.coerce.number().int().positive().default(8),
+  /** How many codes one address can ask for in a minute. */
+  CLAIMS_PER_MINUTE_PER_ADDRESS: z.coerce.number().int().positive().default(10),
+  /** How many codes one address can try to join in a minute. */
+  JOINS_PER_MINUTE_PER_ADDRESS: z.coerce.number().int().positive().default(10),
+  /** How many codes everyone together can join in a minute. Tries that find no code don't count. */
+  JOINS_PER_MINUTE: z.coerce.number().int().positive().default(60),
 
   /** How many codes can wait for someone to join. */
   MAX_WAITING_CODES: z.coerce.number().int().positive().max(HIGHEST_ROOM).default(200),

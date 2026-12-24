@@ -82,9 +82,20 @@ export class PeerChannel {
 
   /** Two sends at once could otherwise swap places while they are being encrypted, and the other side would refuse both. */
   private sendInOrder(makeFrame: () => Promise<Uint8Array<ArrayBuffer>>): Promise<void> {
-    const sent = this.lastSend.then(async () => this.transport.send(await makeFrame()));
+    const sent = this.lastSend.then(async () => {
+      const frame = await makeFrame();
+      await this.transport.send(frame).catch(() => this.failWithReason());
+    });
     this.lastSend = sent.catch(() => undefined);
     return sent;
+  }
+
+  /**
+   * Fails with the reason that the conversation ended. A send fails as soon as the path has closed, but the
+   * other side's last message, which says why, may not have been read yet.
+   */
+  private failWithReason(): Promise<never> {
+    return this.waitFor(new Promise(() => undefined));
   }
 
   /** Ends the conversation on this side, so everything that waits for the other side fails at once. */

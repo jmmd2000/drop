@@ -7,6 +7,8 @@ type FrameQueue = AsyncQueue<Uint8Array<ArrayBuffer>>;
 function createTransport(incoming: FrameQueue, outgoing: FrameQueue): Transport {
   return {
     async send(frame) {
+      // Like a socket, it knows that the other side has closed before everything that arrived has been read.
+      if (outgoing.failure) throw outgoing.failure;
       outgoing.push(frame.slice());
     },
     receive: () => incoming.next(),

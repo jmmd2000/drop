@@ -1,0 +1,22 @@
+# Copy .env.example to .env and fill in the two required settings, then run: docker compose up --detach
+services:
+  drop:
+    # Pulled if it can be, and built from this folder if not.
+    image: ghcr.io/jmmd2000/drop:${DROP_VERSION:-latest}
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      # Only this machine can reach it. Put a reverse proxy with https in front to let others in.
+      - "127.0.0.1:${HOST_PORT:-3000}:3000"
+    volumes:
+      - data:/data
+    # Longer than SHUTDOWN_GRACE_SECONDS, so running transfers can finish.
+    stop_grace_period: 30s
+    mem_limit: 512m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  data:

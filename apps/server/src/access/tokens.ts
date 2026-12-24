@@ -1,7 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
-const tokenPayloadSchema = z.object({ kind: z.literal("owner"), expiresAt: z.number() });
+const tokenPayloadSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("owner"), expiresAt: z.number() }),
+  z.object({ kind: z.literal("guest"), inviteID: z.string(), expiresAt: z.number() }),
+]);
 export type TokenPayload = z.infer<typeof tokenPayloadSchema>;
 
 function sign(key: Buffer, body: string): Buffer {

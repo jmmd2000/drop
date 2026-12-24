@@ -11,5 +11,5 @@ export interface TestApp extends RunningApp {
 /** Starts a real server on a free port, with settings that a test can replace. */
 export async function startTestApp(settings: Record<string, string | undefined> = {}): Promise<TestApp> {
   const app = await startApp(loadConfig({ PUBLIC_ORIGIN: "http://localhost", PORT: "0", DATABASE_PATH: ":memory:", OWNER_PASSWORD, ...settings }));
-  return { ...app, ownerToken: app.ownerAccess.createToken(3_600_000) };
+  return { ...app, ownerToken: app.access.owner.createToken(3_600_000) };
 }

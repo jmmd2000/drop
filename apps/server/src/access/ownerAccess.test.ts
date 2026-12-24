@@ -2,14 +2,19 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { openDatabase } from "../store/database";
 import { SettingsStore } from "../store/settingsStore";
 import { OwnerAccess } from "./ownerAccess";
+import { loadSigningKey } from "./signingKey";
 
 const PASSWORD = "correct horse battery";
 let settings: SettingsStore;
 let owner: OwnerAccess;
 
+function createOwner(password: string, ownSettings = settings): Promise<OwnerAccess> {
+  return OwnerAccess.create(password, loadSigningKey(ownSettings), ownSettings);
+}
+
 beforeEach(async () => {
   settings = new SettingsStore(openDatabase(":memory:"));
-  owner = await OwnerAccess.create(PASSWORD, settings);
+  owner = await createOwner(PASSWORD);
 });
 
 afterEach(() => vi.useRealTimers());
@@ -30,9 +35,9 @@ describe("a token", () => {
 
   test("survives a restart, and ends when the password changes", async () => {
     const token = owner.createToken(60_000);
-    const restarted = await OwnerAccess.create(PASSWORD, settings);
+    const restarted = await createOwner(PASSWORD);
     expect(restarted.isOwnerToken(token)).toBe(true);
-    const changed = await OwnerAccess.create("a different password", settings);
+    const changed = await createOwner("a different password");
     expect(changed.isOwnerToken(token)).toBe(false);
   });
 
@@ -41,13 +46,13 @@ describe("a token", () => {
     owner.endEverySignIn();
     expect(owner.isOwnerToken(token)).toBe(false);
     const newToken = owner.createToken(60_000);
-    const restarted = await OwnerAccess.create(PASSWORD, settings);
+    const restarted = await createOwner(PASSWORD);
     expect(restarted.isOwnerToken(token)).toBe(false);
     expect(restarted.isOwnerToken(newToken)).toBe(true);
   });
 
   test("from another install doesn't work, even with the same password", async () => {
-    const other = await OwnerAccess.create(PASSWORD, new SettingsStore(openDatabase(":memory:")));
+    const other = await createOwner(PASSWORD, new SettingsStore(openDatabase(":memory:")));
     expect(owner.isOwnerToken(other.createToken(60_000))).toBe(false);
   });
 

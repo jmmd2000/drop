@@ -11,6 +11,7 @@ const MESSAGES: Record<DropErrorCode, string> = {
   expired: "Nobody joined before the code ran out.",
   fileChanged: "A file changed while it was being sent.",
   invalidCode: "That code has a mistake in it. Check the number and the spelling of the words.",
+  inviteRevoked: "This invite has been ended.",
   notFound: "Nobody is waiting with that code. It may have run out or been used.",
   paused: "The server isn't taking new transfers right now. Try again later.",
   protocolError: "The server and this tool don't understand each other.",

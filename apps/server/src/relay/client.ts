@@ -12,10 +12,10 @@ export interface Client {
   /** What limits count this client by. */
   limitKey: string;
   /**
-   * The cookie from when the socket opened, or the token from a claim. It's checked when the client asks for a code,
-   * because it can have ended by then.
+   * The cookies from when the socket opened, or the token from a claim. They are checked when the client asks for
+   * a code, because they can have ended by then.
    */
-  signInToken: string | undefined;
+  signInTokens: string[];
   heartbeat: Heartbeat;
   phase: ClientPhase;
 }

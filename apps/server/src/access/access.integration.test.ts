@@ -88,12 +88,12 @@ describe("a claim", () => {
 
     expect(await answerTo(claimWithNothing)).toBe("signInRequired");
     expect(await answerTo(client => client.sendClaim(`${token}x`))).toBe("signInRequired");
-    expect(await answerTo(client => client.sendClaim(app.ownerAccess.createToken(-1)))).toBe("signInRequired");
+    expect(await answerTo(client => client.sendClaim(app.access.owner.createToken(-1)))).toBe("signInRequired");
   });
 
   test("checks the cookie again, so an open socket can't outlive its sign-in", async () => {
     await start();
-    const cookie = `drop_owner=${app.ownerAccess.createToken(100)}`;
+    const cookie = `drop_owner=${app.access.owner.createToken(100)}`;
     const waitThenClaim = (client: TestClient) => void setTimeout(() => client.sendJSON({ type: "claim", version: PROTOCOL_VERSION }), 150);
     expect(await answerTo(waitThenClaim, cookie)).toBe("signInRequired");
   });

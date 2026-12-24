@@ -1,3 +1,5 @@
+import { DropError } from "../format/errors";
+
 interface Reader<Item> {
   resolve: (item: Item) => void;
   reject: (error: Error) => void;
@@ -7,15 +9,23 @@ interface Reader<Item> {
 export class AsyncQueue<Item> {
   private readonly items: Item[] = [];
   private readonly readers: Reader<Item>[] = [];
+  private readonly limit: number;
   private failure: Error | null = null;
+
+  /** The queue fails when more than `limit` items are waiting to be read. */
+  constructor(limit = Infinity) {
+    this.limit = limit;
+  }
 
   push(item: Item): void {
     if (this.failure) return;
     const reader = this.readers.shift();
     if (reader) {
       reader.resolve(item);
-    } else {
+    } else if (this.items.length < this.limit) {
       this.items.push(item);
+    } else {
+      this.fail(new DropError("corrupt", "The other side sent more than it's allowed to before an answer"));
     }
   }
 

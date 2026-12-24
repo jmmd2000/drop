@@ -1,3 +1,8 @@
+import { SEND_WINDOW_CHUNKS } from "./sendWindow";
+
+/** The most frames a transport holds unread: a full send window, and room for control messages. */
+export const MAX_UNREAD_FRAMES = SEND_WINDOW_CHUNKS + 64;
+
 /** A path to the peer that carries frames in order. The session doesn't know what is behind it. */
 export interface Transport {
   /** Resolves when the frame is on its way and there is room for another. */

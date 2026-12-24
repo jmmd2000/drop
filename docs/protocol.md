@@ -38,6 +38,7 @@ The server answers with these:
 | `protocolError`     | A message the server doesn't accept, or none in time                           |
 | `upgradeRequired`   | The client's `version` is not the server's, which is 1                         |
 | `signInRequired`    | Only someone who is signed in can start a transfer                             |
+| `signedOut`         | The owner ended every sign-in, and this connection used one of them            |
 | `notFound`          | Nobody is waiting on that room number                                          |
 | `expired`           | Nobody joined within 10 minutes                                                |
 | `busy`              | Every room number or every transfer slot is taken                              |

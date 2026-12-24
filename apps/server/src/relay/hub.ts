@@ -42,7 +42,7 @@ function readClientMessage(data: RawData): ReadResult {
 }
 
 /** What the request that opened a socket says about the client. */
-export type ConnectionDetails = Pick<Client, "limitKey" | "ownerCookie">;
+export type ConnectionDetails = Pick<Client, "limitKey" | "signInToken">;
 
 /** Keeps track of every client, and pairs the ones that are let in. */
 export class RelayHub {
@@ -80,7 +80,7 @@ export class RelayHub {
   }
 
   /** Takes a new client. The TCP socket is the one under the WebSocket. */
-  addConnection(socket: WebSocket, tcpSocket: Socket, { limitKey, ownerCookie }: ConnectionDetails): void {
+  addConnection(socket: WebSocket, tcpSocket: Socket, { limitKey, signInToken }: ConnectionDetails): void {
     socket.on("error", () => socket.terminate());
     if (!this.connectionLimiter.add(limitKey)) {
       this.turnAway(socket);
@@ -88,7 +88,7 @@ export class RelayHub {
     }
 
     const firstMessageTimer = setTimeout(() => this.refuse(client, "protocolError"), this.config.FIRST_MESSAGE_SECONDS * 1000);
-    const client: Client = { socket, limitKey, ownerCookie, heartbeat: new Heartbeat(socket, tcpSocket), phase: { name: "connected", firstMessageTimer } };
+    const client: Client = { socket, limitKey, signInToken, heartbeat: new Heartbeat(socket, tcpSocket), phase: { name: "connected", firstMessageTimer } };
     this.clients.add(client);
 
     socket.on("message", (data, isBinary) => this.handleMessage(client, data, isBinary));
@@ -108,6 +108,13 @@ export class RelayHub {
       this.endSession(session, { reason: "stopped", code: "serverStopping" });
     }
     await waitUntil(() => this.clients.size === 0, GOODBYE_MS);
+  }
+
+  /** Closes every client that uses a sign-in, whatever it's doing. */
+  closeSignedIn(usesSignIn: (token: string | undefined) => boolean): void {
+    for (const client of this.clients) {
+      if (client.phase.name !== "closed" && usesSignIn(client.signInToken)) this.refuse(client, "signedOut");
+    }
   }
 
   /** Cuts off every client. */
@@ -182,7 +189,8 @@ export class RelayHub {
   }
 
   private claim(client: Client, token: string | undefined): void {
-    const refusal = this.admission.refuseClaim(client, token);
+    client.signInToken = token ?? client.signInToken;
+    const refusal = this.admission.refuseClaim(client);
     if (refusal) {
       this.refuse(client, refusal);
       return;

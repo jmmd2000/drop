@@ -15,6 +15,6 @@ export const tokenResponseSchema = z.object({ token: z.string() });
 export const whoAmISchema = z.discriminatedUnion("role", [z.object({ role: z.literal("owner") }), z.object({ role: z.literal("nobody") })]);
 export type WhoAmI = z.infer<typeof whoAmISchema>;
 
-export const apiErrorCodeSchema = z.enum(["badRequest", "busy", "notFound", "otherSite", "rateLimited", "tooLarge", "wrongPassword"]);
+export const apiErrorCodeSchema = z.enum(["badRequest", "busy", "notFound", "otherSite", "rateLimited", "signInRequired", "tooLarge", "wrongPassword"]);
 export type APIErrorCode = z.infer<typeof apiErrorCodeSchema>;
 export const apiErrorSchema = z.object({ error: apiErrorCodeSchema });

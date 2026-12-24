@@ -19,6 +19,7 @@ const MESSAGES: Record<DropErrorCode, string> = {
   saveFailed: "A file can't be saved.",
   serverStopping: "The server is restarting. Try again in a minute with a new code.",
   serverUnreachable: "The server can't be reached. Check its address and your connection.",
+  signedOut: "This sign-in was ended from another device. Sign in again with: drop login",
   signInRequired: "Only someone who is signed in can send. Sign in with: drop login",
   stalled: "The other side stopped answering. Start again with a new code.",
   transferIdle: "Nothing moved for too long, so the server ended the transfer.",

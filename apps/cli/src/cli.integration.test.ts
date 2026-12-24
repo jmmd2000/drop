@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -69,6 +69,18 @@ test("a wrong password signs nobody in, and sending needs a sign-in", async () =
   const sender = runDrop(sendFolder, "send", "a.txt", "--server", siteURL);
   await expect(sender.waitForExit()).resolves.toBe(1);
   expect(sender.errorOutput).toContain("drop login");
+});
+
+test("logging out everywhere ends the sign-in on another computer", async () => {
+  const otherConfig = await mkdtemp(path.join(tmpdir(), "drop-config-"));
+  await cp(configFolder, otherConfig, { recursive: true });
+  await expect(runDrop(sendFolder, "logout", "--everywhere").waitForExit()).resolves.toBe(0);
+
+  await writeFile(path.join(sendFolder, "a.txt"), "hello");
+  const other = new RunningProcess("apps/cli/src/index.ts", ["send", "a.txt"], { folder: sendFolder, environment: { XDG_CONFIG_HOME: otherConfig } });
+  await expect(other.waitForExit()).resolves.toBe(1);
+  expect(other.errorOutput).toContain("drop login");
+  await rm(otherConfig, { recursive: true });
 });
 
 test("files cross whole, keep the files already there, and both sides print the same hash", async () => {

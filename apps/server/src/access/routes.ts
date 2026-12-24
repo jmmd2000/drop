@@ -1,11 +1,12 @@
 import { signInRequestSchema, type WhoAmI } from "@drop/protocol/server";
-import { Hono } from "hono";
+import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { CookieOptions } from "hono/utils/cookie";
 import type { Config } from "../config";
 import { errorResponse, requireClientAddress, type HTTPEnvironment } from "../httpEnvironment";
 import { ONE_MINUTE_MS, RateLimiter } from "../limits/rateLimiter";
 import { logEvent } from "../logger";
+import type { RelayHub } from "../relay/hub";
 import type { OwnerAccess } from "./ownerAccess";
 
 export const OWNER_COOKIE = "drop_owner";
@@ -16,8 +17,20 @@ const ONE_DAY_SECONDS = 86_400;
 const BROWSER_SIGN_IN_SECONDS = 30 * ONE_DAY_SECONDS;
 const COMMAND_LINE_SIGN_IN_SECONDS = 365 * ONE_DAY_SECONDS;
 
+/** The browser's cookie, or the token that the command line sends in a header. */
+function readSignInToken(context: Context): string | undefined {
+  return getCookie(context, OWNER_COOKIE) ?? context.req.header("authorization")?.replace(/^Bearer /, "");
+}
+
+function requireOwner(ownerAccess: OwnerAccess): MiddlewareHandler<HTTPEnvironment> {
+  return async (context, next) => {
+    if (!ownerAccess.isOwnerToken(readSignInToken(context))) return errorResponse(context, 401, "signInRequired");
+    await next();
+  };
+}
+
 /** Signing in and out. */
-export function createAccessRoutes(config: Config, ownerAccess: OwnerAccess): Hono<HTTPEnvironment> {
+export function createAccessRoutes(config: Config, ownerAccess: OwnerAccess, hub: RelayHub): Hono<HTTPEnvironment> {
   const routes = new Hono<HTTPEnvironment>();
   const signInLimiter = new RateLimiter(WRONG_PASSWORDS_ALLOWED, LOCKOUT_MS);
   const cookieOptions: CookieOptions = { httpOnly: true, sameSite: "Strict", secure: config.PUBLIC_ORIGIN.startsWith("https:"), path: "/" };
@@ -49,8 +62,17 @@ export function createAccessRoutes(config: Config, ownerAccess: OwnerAccess): Ho
     return context.body(null, 204);
   });
 
+  routes.post("/sign-out-everywhere", requireOwner(ownerAccess), context => {
+    // The sockets come first, because their tokens can't be recognised afterwards.
+    hub.closeSignedIn(token => ownerAccess.isOwnerToken(token));
+    ownerAccess.endEverySignIn();
+    deleteCookie(context, OWNER_COOKIE, cookieOptions);
+    logEvent("signedOutEverywhere");
+    return context.body(null, 204);
+  });
+
   routes.get("/me", context => {
-    const whoAmI: WhoAmI = { role: ownerAccess.isOwnerToken(getCookie(context, OWNER_COOKIE)) ? "owner" : "nobody" };
+    const whoAmI: WhoAmI = { role: ownerAccess.isOwnerToken(readSignInToken(context)) ? "owner" : "nobody" };
     return context.json(whoAmI);
   });
 

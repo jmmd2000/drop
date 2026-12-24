@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 
 export const USAGE = `Usage:
   drop login --server <site>
-  drop logout
+  drop logout [--everywhere]
   drop send <file> [<file> ...]
   drop receive <code or link>
 
@@ -10,6 +10,7 @@ Options:
   -s, --server <site>  The Drop site, such as drop.example.com. DROP_SERVER sets it too,
                        and drop login remembers it
   -y, --yes            Accept the files without asking
+      --everywhere     Sign out on every device, not only this one
   -h, --help           Show this
   -v, --version        Show the version`;
 
@@ -25,7 +26,7 @@ export type Command =
   | { name: "help" }
   | { name: "version" }
   | { name: "login"; siteURL: string }
-  | { name: "logout" }
+  | { name: "logout"; isEverywhere: boolean }
   | { name: "send"; siteURL: string; filePaths: string[] }
   | { name: "receive"; siteURL: string; code: string; acceptWithoutAsking: boolean };
 
@@ -59,6 +60,7 @@ export function parseCommand(commandLine: string[], defaults: Defaults): Command
     options: {
       server: { type: "string", short: "s" },
       yes: { type: "boolean", short: "y", default: false },
+      everywhere: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
       version: { type: "boolean", short: "v", default: false },
     },
@@ -69,7 +71,7 @@ export function parseCommand(commandLine: string[], defaults: Defaults): Command
 
   const site = values.server ?? defaults.environmentSite ?? defaults.signedInSite;
   if (name === "login" && rest.length === 0) return { name: "login", siteURL: requireSite(site) };
-  if (name === "logout" && rest.length === 0) return { name: "logout" };
+  if (name === "logout" && rest.length === 0) return { name: "logout", isEverywhere: values.everywhere };
   if (name === "send" && rest.length > 0) {
     return { name: "send", siteURL: requireSite(site), filePaths: rest };
   }

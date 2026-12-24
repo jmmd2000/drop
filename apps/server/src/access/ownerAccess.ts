@@ -14,6 +14,7 @@ const MAX_RUNNING_CHECKS = 2;
 const MAX_WAITING_CHECKS = 20;
 
 const SIGNING_KEY_SETTING = "signing_key";
+const SIGN_IN_ROUND_SETTING = "sign_in_round";
 
 /** A slow hash, so that a password can't be found by trying many of them quickly. */
 function hashPassword(password: string, salt: Buffer): Promise<Buffer> {
@@ -40,20 +41,40 @@ function deriveKey(key: Buffer, label: string, extra: Buffer = Buffer.alloc(0)):
 export class OwnerAccess {
   private readonly salt: Buffer;
   private readonly passwordHash: Buffer;
-  private readonly tokenKey: Buffer;
+  private readonly signingKey: Buffer;
+  private readonly settings: SettingsStore;
   private readonly checks = new WorkQueue(MAX_RUNNING_CHECKS, MAX_WAITING_CHECKS);
 
-  private constructor(salt: Buffer, passwordHash: Buffer, signingKey: Buffer) {
+  private tokenKey: Buffer;
+
+  private constructor(salt: Buffer, passwordHash: Buffer, signingKey: Buffer, settings: SettingsStore) {
     this.salt = salt;
     this.passwordHash = passwordHash;
-    // The password is part of the key, so a new password makes every older token worthless.
-    this.tokenKey = deriveKey(signingKey, "owner tokens", passwordHash);
+    this.signingKey = signingKey;
+    this.settings = settings;
+    this.tokenKey = this.deriveTokenKey();
   }
 
   static async create(password: string, settings: SettingsStore): Promise<OwnerAccess> {
     const signingKey = loadSigningKey(settings);
     const salt = deriveKey(signingKey, "password salt");
-    return new OwnerAccess(salt, await hashPassword(password, salt), signingKey);
+    return new OwnerAccess(salt, await hashPassword(password, salt), signingKey, settings);
+  }
+
+  /** Makes every owner token there is worthless. */
+  endEverySignIn(): void {
+    this.settings.write(SIGN_IN_ROUND_SETTING, String(this.signInRound + 1));
+    this.tokenKey = this.deriveTokenKey();
+  }
+
+  /** How many times every sign-in has been ended. */
+  private get signInRound(): number {
+    return Number(this.settings.read(SIGN_IN_ROUND_SETTING) ?? 0);
+  }
+
+  /** The password and the round are part of the key, so a change to either one makes every older token worthless. */
+  private deriveTokenKey(): Buffer {
+    return deriveKey(this.signingKey, `owner tokens ${this.signInRound}`, this.passwordHash);
   }
 
   /** Whether too many password checks are waiting to take another one. */

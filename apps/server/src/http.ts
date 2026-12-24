@@ -58,7 +58,7 @@ export function createHTTPApp({ config, hub, database, ownerAccess }: HTTPServic
     return context.json({ status: "ok", version });
   });
 
-  app.route("/api", createAccessRoutes(config, ownerAccess));
+  app.route("/api", createAccessRoutes(config, ownerAccess, hub));
   app.all("/api/*", context => errorResponse(context, 404, "notFound"));
 
   app.get(
@@ -69,7 +69,7 @@ export function createHTTPApp({ config, hub, database, ownerAccess }: HTTPServic
       onOpen: (_event, connection) => {
         // The hub takes the ws socket itself, because the wrapper can't pause, ping or cut off a socket.
         const socket = connection.raw as WebSocket;
-        hub.addConnection(socket, context.env.incoming.socket, { limitKey: context.get("limitKey"), ownerCookie: getCookie(context, OWNER_COOKIE) });
+        hub.addConnection(socket, context.env.incoming.socket, { limitKey: context.get("limitKey"), signInToken: getCookie(context, OWNER_COOKIE) });
       },
     }))
   );

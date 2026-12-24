@@ -36,6 +36,16 @@ describe("a token", () => {
     expect(changed.isOwnerToken(token)).toBe(false);
   });
 
+  test("ends with every other one, also after a restart, and a new one works", async () => {
+    const token = owner.createToken(60_000);
+    owner.endEverySignIn();
+    expect(owner.isOwnerToken(token)).toBe(false);
+    const newToken = owner.createToken(60_000);
+    const restarted = await OwnerAccess.create(PASSWORD, settings);
+    expect(restarted.isOwnerToken(token)).toBe(false);
+    expect(restarted.isOwnerToken(newToken)).toBe(true);
+  });
+
   test("from another install doesn't work, even with the same password", async () => {
     const other = await OwnerAccess.create(PASSWORD, new SettingsStore(openDatabase(":memory:")));
     expect(owner.isOwnerToken(other.createToken(60_000))).toBe(false);

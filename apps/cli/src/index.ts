@@ -19,7 +19,7 @@ async function runCommand(command: Command, signIn: SignIn | null): Promise<void
       await runLogin(command.siteURL);
       return;
     case "logout":
-      await runLogout();
+      await runLogout(signIn, command.isEverywhere);
       return;
     case "send":
       // The token is only for the site that gave it.

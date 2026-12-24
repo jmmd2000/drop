@@ -34,11 +34,11 @@ export class Admission {
     this.isStopping = true;
   }
 
-  /** Why this client can't have a code, or null when it can. The token is the one in its message, if there is one. */
-  refuseClaim(client: Client, token: string | undefined): ServerErrorCode | null {
+  /** Why this client can't have a code, or null when it can. */
+  refuseClaim(client: Client): ServerErrorCode | null {
     if (this.closedReason) return this.closedReason;
     if (!this.claimLimiter.allow(client.limitKey)) return "rateLimited";
-    if (!this.ownerAccess.isOwnerToken(token ?? client.ownerCookie)) return "signInRequired";
+    if (!this.ownerAccess.isOwnerToken(client.signInToken)) return "signInRequired";
     if (!this.dailyBudget.hasRoom(client.limitKey)) return "dailyLimitReached";
     return null;
   }

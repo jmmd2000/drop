@@ -11,8 +11,11 @@ export interface Client {
   socket: WebSocket;
   /** What limits count this client by. */
   limitKey: string;
-  /** The owner's cookie from when the socket opened. It's checked when the client asks for a code, because it can have ended by then. */
-  ownerCookie: string | undefined;
+  /**
+   * The cookie from when the socket opened, or the token from a claim. It's checked when the client asks for a code,
+   * because it can have ended by then.
+   */
+  signInToken: string | undefined;
   heartbeat: Heartbeat;
   phase: ClientPhase;
 }

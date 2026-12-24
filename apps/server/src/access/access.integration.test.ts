@@ -107,6 +107,38 @@ describe("a claim", () => {
   });
 });
 
+describe("signing out everywhere", () => {
+  test("ends every owner sign-in, and closes the owner's open sockets with a reason", async () => {
+    await start();
+    const token = app.ownerToken;
+    const waiting = await TestClient.connect(app);
+    await waiting.claim();
+    const sender = await TestClient.connect(app);
+    const stranger = await TestClient.connect(app);
+    stranger.join(await sender.claim());
+    const onlyConnected = await TestClient.connect(app, { headers: { cookie: `drop_owner=${token}` } });
+
+    const response = await post("/sign-out-everywhere", { headers: { authorization: `Bearer ${token}` } });
+    expect(response.status).toBe(204);
+    for (const client of [waiting, sender, onlyConnected]) {
+      await expect.poll(() => client.isClosed).toBe(true);
+      expect(client.messages.at(-1)).toEqual({ type: "error", code: "signedOut" });
+    }
+    await expect.poll(() => stranger.messages.at(-1)).toEqual({ type: "peerLeft" });
+    await expect(whoAmI(`drop_owner=${token}`)).resolves.toEqual({ role: "nobody" });
+  });
+
+  test("leaves a stranger's open socket alone, and a stranger can't do it", async () => {
+    await start();
+    const stranger = await TestClient.connect(app);
+    expect((await post("/sign-out-everywhere")).status).toBe(401);
+    expect((await post("/sign-out-everywhere", { headers: { authorization: "Bearer made.up" } })).status).toBe(401);
+    expect((await post("/sign-out-everywhere", { headers: { authorization: `Bearer ${app.ownerToken}` } })).status).toBe(204);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(stranger.isClosed).toBe(false);
+  });
+});
+
 describe("wrong passwords", () => {
   test("lock out one address after five, even with the right one, and nobody else", async () => {
     await start({ TRUSTED_PROXIES: "1" });

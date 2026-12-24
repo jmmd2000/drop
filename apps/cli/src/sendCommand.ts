@@ -1,4 +1,5 @@
 import { sendOverRelay, type TransferEvent } from "@drop/protocol/client";
+import { cancelOnInterrupt } from "./cancelling";
 import { openSource } from "./localFiles";
 import { printResult, printStatus, ProgressLine } from "./output";
 
@@ -31,7 +32,7 @@ export async function runSend(siteURL: string, filePaths: string[]): Promise<voi
   };
 
   try {
-    await sendOverRelay({ siteURL, files, onEvent: handleEvent });
+    await sendOverRelay({ siteURL, files, onEvent: handleEvent, signal: cancelOnInterrupt().signal });
   } finally {
     progressLine.end();
   }

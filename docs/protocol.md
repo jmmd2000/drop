@@ -155,9 +155,20 @@ While the sender waits for an answer, it ends the session if it hears nothing fr
 
 ## Cancelling
 
-Either side can end the session at any point after it's paired. It sends `cancel` with a reason, `cancelled` when a person did it or `stalled` when the other side stopped answering. It waits at most one second for that to go out, then closes. During the handshake there are no keys yet, so it sends a `cancelled` frame instead. The server can read that frame, and could forge one, but it could also just drop the connection.
+Either side can end the session at any point after it's paired. It sends `cancel` with a reason:
 
-A client reads all the time, even while a person is deciding, so it sees a cancel at once. A receiver that is cancelled removes the file it was writing.
+| Reason        | Meaning                                      |
+| ------------- | -------------------------------------------- |
+| `cancelled`   | A person cancelled                           |
+| `stalled`     | The other side stopped answering             |
+| `saveFailed`  | The receiver couldn't write a file           |
+| `readFailed`  | The sender couldn't read a file              |
+| `fileChanged` | A file was no longer the size in the offer   |
+| `corrupt`     | Something from the other side failed a check |
+
+It waits at most one second for that to go out, then closes. During the handshake there are no keys yet, so it sends a `cancelled` frame instead. The server can read that frame, and could forge one, but it could also just drop the connection.
+
+A client reads all the time, even while a person is deciding, so it sees a cancel at once. A receiver that is cancelled removes the file it was writing. Files that are already complete stay.
 
 ## Test vectors
 

@@ -96,6 +96,78 @@ test("a client that joins and says nothing is dropped, and frees the transfer sl
   expect(app.hub.counts).toEqual({ connections: 0, waiting: 0, transfers: 0 });
 });
 
+describe("files that go wrong", () => {
+  const content = randomBytes(2_000_000);
+
+  /** Keeps files in memory, and fails when it's told to. */
+  function createSinks(failOn: "create" | "write" | "finish" | null, failingFile = 0) {
+    const states: string[] = [];
+    const createSink: SinkFactory = async (_file, fileNumber) => {
+      const failIf = (step: string): void => {
+        if (step === failOn && fileNumber === failingFile) throw new Error("no space left");
+      };
+      failIf("create");
+      states[fileNumber] = "open";
+      return {
+        write: async () => failIf("write"),
+        finish: async () => {
+          failIf("finish");
+          states[fileNumber] = "finished";
+        },
+        discard: async () => void (states[fileNumber] = "discarded"),
+      };
+    };
+    return { states, createSink };
+  }
+
+  async function transfer(files: FileSource[], createSink: SinkFactory) {
+    const { code, sending } = await startSending(files);
+    const receiving = receiveOverRelay({ siteURL, code, decide: async () => createSink, onEvent: ignoreEvents });
+    const [sender, receiver] = await Promise.allSettled([sending, receiving]);
+    return { sender, receiver };
+  }
+
+  test.each(["create", "write", "finish"] as const)("a receiver that fails to %s a file ends both sides", async step => {
+    const { states, createSink } = createSinks(step);
+    const { sender, receiver } = await transfer([createSource(content)], createSink);
+    expect(receiver).toMatchObject({ reason: { code: "saveFailed", isFromPeer: false, message: "file.bin can't be saved: no space left" } });
+    expect(sender).toMatchObject({ reason: { code: "saveFailed", isFromPeer: true } });
+    expect(states).toEqual(step === "create" ? [] : ["discarded"]);
+  });
+
+  test("a file that is already complete stays when a later one fails", async () => {
+    const { states, createSink } = createSinks("write", 1);
+    await transfer([createSource(content), createSource(content)], createSink);
+    expect(states).toEqual(["finished", "discarded"]);
+  });
+
+  test("a source that can't be read ends both sides, and names the problem", async () => {
+    const broken: FileSource = {
+      ...createSource(content),
+      async *read() {
+        yield content.subarray(0, 100_000);
+        throw new Error("the drive is gone");
+      },
+    };
+    const { states, createSink } = createSinks(null);
+    const { sender, receiver } = await transfer([broken], createSink);
+    expect(sender).toMatchObject({ reason: { code: "readFailed", isFromPeer: false, message: "file.bin can't be read: the drive is gone" } });
+    expect(receiver).toMatchObject({ reason: { code: "readFailed", isFromPeer: true } });
+    expect(states).toEqual(["discarded"]);
+  });
+
+  test.each([
+    { change: "shrinks", size: content.length + 1 },
+    { change: "grows", size: content.length - 1 },
+  ])("a source that $change during the send ends both sides", async ({ size }) => {
+    const { states, createSink } = createSinks(null);
+    const { sender, receiver } = await transfer([{ ...createSource(content), size }], createSink);
+    expect(sender).toMatchObject({ reason: { code: "fileChanged", isFromPeer: false } });
+    expect(receiver).toMatchObject({ reason: { code: "fileChanged", isFromPeer: true } });
+    expect(states).toEqual(["discarded"]);
+  });
+});
+
 describe("cancelling", () => {
   test("while waiting for someone to join frees the room", async () => {
     const controller = new AbortController();

@@ -33,7 +33,7 @@ const fileHashSchema = z.string().regex(/^[0-9a-f]{64}$/);
 export const offeredFilesSchema = z.array(offeredFileSchema).min(1, "There are no files").max(MAX_OFFERED_FILES, `There are more than ${MAX_OFFERED_FILES} files`);
 
 /** Why a side ends a transfer before it's done. */
-export const cancelReasonSchema = z.enum(["cancelled", "stalled"]);
+export const cancelReasonSchema = z.enum(["cancelled", "stalled", "saveFailed", "readFailed", "fileChanged", "corrupt"]);
 export type CancelReason = z.infer<typeof cancelReasonSchema>;
 
 /** What the two sides say to each other, encrypted. Each one is checked after it's decrypted. */

@@ -1,3 +1,4 @@
+import { DropError } from "../format/errors";
 import type { OfferedFile } from "../format/peerMessages";
 import type { Progress } from "./progressMeter";
 
@@ -30,6 +31,28 @@ export type TransferEvent =
   | ({ type: "progress" } & Progress)
   /** Both sides have the same file. The hash is its SHA-256 as hex. */
   | { type: "fileFinished"; fileNumber: number; hash: string };
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Reads a source, and names the file if that fails. */
+export async function* readSource(file: FileSource): AsyncGenerator<Uint8Array> {
+  try {
+    yield* file.read();
+  } catch (error) {
+    throw new DropError("readFailed", `${file.name} can't be read: ${describe(error)}`, { cause: error });
+  }
+}
+
+/** Does one step of saving a file, and names the file if that fails. */
+export async function save<Result>(file: OfferedFile, step: () => Promise<Result>): Promise<Result> {
+  try {
+    return await step();
+  } catch (error) {
+    throw new DropError("saveFailed", `${file.name} can't be saved: ${describe(error)}`, { cause: error });
+  }
+}
 
 export function totalSize(files: OfferedFile[]): number {
   return files.reduce((total, file) => total + file.size, 0);

@@ -2,7 +2,7 @@
 export { parseCode, type ParsedCode } from "./format/code";
 export { DropError, type DropErrorCode } from "./format/errors";
 export { CHUNK_BYTES } from "./format/frames";
-export { MAX_FILE_NAME_BYTES, type OfferedFile } from "./format/peerMessages";
+export { MAX_FILE_NAME_BYTES, type CancelReason, type OfferedFile } from "./format/peerMessages";
 export { formatBytes, formatDuration } from "./format/text";
 export { totalSize, type FileSink, type FileSource, type SinkFactory, type TransferEvent } from "./session/files";
 export { type Progress } from "./session/progressMeter";

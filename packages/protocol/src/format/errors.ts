@@ -13,6 +13,12 @@ export type DropErrorCode =
   | "declined"
   /** A person stopped the transfer. */
   | "cancelled"
+  /** The receiver couldn't write a file. */
+  | "saveFailed"
+  /** The sender couldn't read a file. */
+  | "readFailed"
+  /** A file was not the size it was offered as by the time it was sent. */
+  | "fileChanged"
   /** The other side is connected, but has stopped answering. */
   | "stalled"
   /** The other side left, or the connection dropped. */

@@ -1,7 +1,7 @@
 import { FileOpener } from "../crypto/fileChunks";
 import { DropError } from "../format/errors";
 import type { OfferedFile } from "../format/peerMessages";
-import { totalSize, type FileSink, type SinkFactory, type TransferEvent } from "./files";
+import { save, totalSize, type FileSink, type SinkFactory, type TransferEvent } from "./files";
 import { meetAsReceiver } from "./meeting";
 import type { PeerChannel } from "./peerChannel";
 import { ProgressMeter } from "./progressMeter";
@@ -32,7 +32,7 @@ class FileReceiver {
   async receiveFile(file: OfferedFile, fileNumber: number, sink: FileSink): Promise<void> {
     try {
       const hash = await this.receiveContent(file, fileNumber, sink);
-      await sink.finish();
+      await save(file, () => sink.finish());
       await this.channel.send({ type: "fileReceived", fileNumber, hash });
       this.onEvent({ type: "fileFinished", fileNumber, hash });
     } catch (error) {
@@ -52,7 +52,7 @@ class FileReceiver {
     const opener = new FileOpener(this.channel.dataKey, fileNumber, file.size);
     while (!opener.isComplete) {
       const chunk = await opener.open(await this.channel.receiveChunk());
-      await sink.write(chunk);
+      await save(file, () => sink.write(chunk));
       await this.countWritten(chunk.length, opener.isComplete);
     }
 
@@ -90,7 +90,8 @@ export async function receiveFiles(options: ReceiveOptions): Promise<boolean> {
 
     const receiver = new FileReceiver(channel, files, onEvent);
     for (const [fileNumber, file] of files.entries()) {
-      await receiver.receiveFile(file, fileNumber, await createSink(file, fileNumber));
+      const sink = await save(file, () => createSink(file, fileNumber));
+      await receiver.receiveFile(file, fileNumber, sink);
     }
     await receiver.finish();
     return true;

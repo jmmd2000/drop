@@ -3,7 +3,7 @@ import { splitIntoChunks } from "../format/chunks";
 import { DropError } from "../format/errors";
 import { offeredFilesSchema, type OfferedFile, type PeerMessage, type PeerMessageOf } from "../format/peerMessages";
 import { AsyncQueue } from "./asyncQueue";
-import { totalSize, type FileSource, type TransferEvent } from "./files";
+import { readSource, totalSize, type FileSource, type TransferEvent } from "./files";
 import { meetAsSender } from "./meeting";
 import { requireType, type PeerChannel } from "./peerChannel";
 import { ProgressMeter } from "./progressMeter";
@@ -63,7 +63,7 @@ class FileSender {
 
   private async sendFile(file: FileSource, fileNumber: number): Promise<void> {
     const sealer = new FileSealer(this.channel.dataKey, fileNumber, file.size);
-    for await (const chunk of splitIntoChunks(file.read())) {
+    for await (const chunk of splitIntoChunks(readSource(file))) {
       await this.window.waitForRoom();
       const frame = await sealer.seal(chunk);
       this.window.addChunk(chunk.length);

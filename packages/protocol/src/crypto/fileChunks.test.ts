@@ -122,10 +122,14 @@ describe("a tampered file fails", () => {
 
 describe("a file that changed size while it was sent", () => {
   test("can't be sealed as something shorter or longer", async () => {
-    await expect(new FileSealer(key, 0, 10).seal(new Uint8Array(9))).rejects.toThrow(/doesn't match/);
+    await expect(new FileSealer(key, 0, 10).seal(new Uint8Array(9))).rejects.toMatchObject({ code: "fileChanged" });
 
     const sealer = new FileSealer(key, 1, 10);
     await sealer.seal(new Uint8Array(10));
-    await expect(sealer.seal(new Uint8Array(1))).rejects.toThrow(/more chunks/);
+    await expect(sealer.seal(new Uint8Array(1))).rejects.toMatchObject({ code: "fileChanged" });
+
+    const unfinished = new FileSealer(key, 2, CHUNK_BYTES + 1);
+    await unfinished.seal(new Uint8Array(CHUNK_BYTES));
+    expect(() => unfinished.finish()).toThrow(/smaller/);
   });
 });

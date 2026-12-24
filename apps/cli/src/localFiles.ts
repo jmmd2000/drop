@@ -34,7 +34,12 @@ async function moveIntoPlace(partialPath: string, folder: string, name: string):
       if (hasErrorCode(error, "EEXIST")) continue;
       throw error;
     }
-    await rename(partialPath, finalPath);
+    try {
+      await rename(partialPath, finalPath);
+    } catch (error) {
+      await rm(finalPath, { force: true });
+      throw error;
+    }
     return finalPath;
   }
 }
@@ -52,7 +57,8 @@ export async function createFileSink(folder: string, offeredName: string, onSave
       onSaved(await moveIntoPlace(partialPath, folder, safeFileName(offeredName)));
     },
     async discard() {
-      await handle.close();
+      // A full disk can make the close fail too, and the file still has to go.
+      await handle.close().catch(() => undefined);
       await rm(partialPath, { force: true });
     },
   };

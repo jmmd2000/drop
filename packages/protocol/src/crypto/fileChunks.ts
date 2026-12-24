@@ -64,17 +64,19 @@ export class FileSealer {
     this.sequence = new ChunkSequence(fileNumber, fileSize);
   }
 
-  /** Throws if the chunk isn't the length that the file's size says it should be. */
+  /** Fails with `fileChanged` if the chunk isn't the next one that the file's size calls for. */
   async seal(chunk: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
+    if (this.sequence.isComplete) throw new DropError("fileChanged", "The file is bigger than it was");
     const { position, length } = this.sequence.takeNext();
-    if (chunk.length !== length) throw new Error("The chunk doesn't match the file's size");
+    if (chunk.length !== length) throw new DropError("fileChanged", "The file is not the size it was");
     this.sequence.addToHash(chunk);
     const ciphertext = await crypto.subtle.encrypt(chunkEncryption(position), this.key, chunk);
     return encodeChunkFrame(position, new Uint8Array(ciphertext));
   }
 
-  /** The file's SHA-256 as hex. Throws if any chunk hasn't been sealed. */
+  /** The file's SHA-256 as hex. Fails with `fileChanged` if the file ended early. */
   finish(): string {
+    if (!this.sequence.isComplete) throw new DropError("fileChanged", "The file is smaller than it was");
     return this.sequence.finish();
   }
 }

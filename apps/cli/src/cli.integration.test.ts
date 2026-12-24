@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
+import { once } from "node:events";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
@@ -7,19 +9,38 @@ import { RunningProcess } from "./testing/runningProcess";
 
 const CODE_PATTERN = /^(\d+-[a-z]+-[a-z]+)$/m;
 
+const OWNER_PASSWORD = "a password for tests";
+
 let server: RunningProcess;
 let siteURL: string;
+let configFolder: string;
 let sendFolder: string;
 let receiveFolder: string;
 
+/** The server has to know its public address before it starts, so it can't pick a free port by itself. */
+async function findFreePort(): Promise<string> {
+  const probe = createServer().listen(0);
+  await once(probe, "listening");
+  const { port } = probe.address() as AddressInfo;
+  probe.close();
+  return String(port);
+}
+
 beforeAll(async () => {
-  server = new RunningProcess("apps/server/src/index.ts", [], { environment: { PUBLIC_ORIGIN: "http://localhost", PORT: "0", DATABASE_PATH: ":memory:", OWNER_PASSWORD: "a password for tests" } });
-  siteURL = `http://localhost:${await server.waitForOutput(/"port":(\d+)/)}`;
+  const port = await findFreePort();
+  siteURL = `http://localhost:${port}`;
+  server = new RunningProcess("apps/server/src/index.ts", [], { environment: { PUBLIC_ORIGIN: siteURL, PORT: port, DATABASE_PATH: ":memory:", OWNER_PASSWORD } });
+  await server.waitForOutput(/"event":"(started)"/);
+  configFolder = await mkdtemp(path.join(tmpdir(), "drop-config-"));
 });
 
-afterAll(() => server.stop());
+afterAll(async () => {
+  await server.stop();
+  await rm(configFolder, { recursive: true });
+});
 
 beforeEach(async () => {
+  await expect(runLogin(OWNER_PASSWORD).waitForExit()).resolves.toBe(0);
   sendFolder = await mkdtemp(path.join(tmpdir(), "drop-send-"));
   receiveFolder = await mkdtemp(path.join(tmpdir(), "drop-receive-"));
 });
@@ -29,9 +50,26 @@ afterEach(async () => {
   await rm(receiveFolder, { recursive: true });
 });
 
+/** Runs the tool in a folder. It uses the site that it's signed in to. */
 function runDrop(folder: string, ...commandLine: string[]): RunningProcess {
-  return new RunningProcess("apps/cli/src/index.ts", commandLine, { folder, environment: { DROP_SERVER: siteURL } });
+  return new RunningProcess("apps/cli/src/index.ts", commandLine, { folder, environment: { XDG_CONFIG_HOME: configFolder } });
 }
+
+function runLogin(password: string): RunningProcess {
+  return new RunningProcess("apps/cli/src/index.ts", ["login", "--server", siteURL], { environment: { XDG_CONFIG_HOME: configFolder }, input: `${password}\n` });
+}
+
+test("a wrong password signs nobody in, and sending needs a sign-in", async () => {
+  await expect(runDrop(sendFolder, "logout").waitForExit()).resolves.toBe(0);
+  const login = runLogin("not the password");
+  await expect(login.waitForExit()).resolves.toBe(1);
+  expect(login.errorOutput).toContain("wrong password");
+
+  await writeFile(path.join(sendFolder, "a.txt"), "hello");
+  const sender = runDrop(sendFolder, "send", "a.txt", "--server", siteURL);
+  await expect(sender.waitForExit()).resolves.toBe(1);
+  expect(sender.errorOutput).toContain("drop login");
+});
 
 test("files cross whole, keep the files already there, and both sides print the same hash", async () => {
   const big = randomBytes(20_000_000);

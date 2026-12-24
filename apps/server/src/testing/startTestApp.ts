@@ -3,7 +3,13 @@ import { loadConfig } from "../config";
 
 export const OWNER_PASSWORD = "a password for tests";
 
+export interface TestApp extends RunningApp {
+  /** Signs a client in as the owner. */
+  ownerToken: string;
+}
+
 /** Starts a real server on a free port, with settings that a test can replace. */
-export function startTestApp(settings: Record<string, string | undefined> = {}): Promise<RunningApp> {
-  return startApp(loadConfig({ PUBLIC_ORIGIN: "http://localhost", PORT: "0", DATABASE_PATH: ":memory:", OWNER_PASSWORD, ...settings }));
+export async function startTestApp(settings: Record<string, string | undefined> = {}): Promise<TestApp> {
+  const app = await startApp(loadConfig({ PUBLIC_ORIGIN: "http://localhost", PORT: "0", DATABASE_PATH: ":memory:", OWNER_PASSWORD, ...settings }));
+  return { ...app, ownerToken: app.ownerAccess.createToken(3_600_000) };
 }

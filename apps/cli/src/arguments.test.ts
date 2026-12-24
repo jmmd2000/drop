@@ -17,14 +17,16 @@ describe("parseSiteURL", () => {
 });
 
 describe("parseCommand", () => {
-  test("takes the server from the option before the environment", () => {
-    const environment = { DROP_SERVER: "one.example.com" };
-    expect(parseCommand(["send", "a.txt"], environment)).toEqual({ name: "send", siteURL: "https://one.example.com", filePaths: ["a.txt"] });
-    expect(parseCommand(["send", "a.txt", "-s", "two.example.com"], environment)).toMatchObject({ siteURL: "https://two.example.com" });
+  test("takes the server from the option, then the environment, then the sign-in", () => {
+    const signedInSite = "https://one.example.com";
+    const environmentSite = "two.example.com";
+    expect(parseCommand(["send", "a.txt"], { signedInSite })).toEqual({ name: "send", siteURL: "https://one.example.com", filePaths: ["a.txt"] });
+    expect(parseCommand(["send", "a.txt"], { signedInSite, environmentSite })).toMatchObject({ siteURL: "https://two.example.com" });
+    expect(parseCommand(["send", "a.txt", "-s", "three.example.com"], { signedInSite, environmentSite })).toMatchObject({ siteURL: "https://three.example.com" });
   });
 
   test("takes the server and the code from a link", () => {
-    const command = parseCommand(["receive", "https://drop.example.com/#75-rib-security"], { DROP_SERVER: "other.example.com" });
+    const command = parseCommand(["receive", "https://drop.example.com/#75-rib-security"], { environmentSite: "other.example.com" });
     expect(command).toEqual({ name: "receive", siteURL: "https://drop.example.com", code: "75-rib-security", acceptWithoutAsking: false });
   });
 

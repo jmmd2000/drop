@@ -4,7 +4,7 @@ import { openSource } from "./localFiles";
 import { printResult, printStatus, ProgressLine } from "./output";
 
 /** Offers files under a new code, and sends them to whoever joins with it. */
-export async function runSend(siteURL: string, filePaths: string[]): Promise<void> {
+export async function runSend(siteURL: string, filePaths: string[], token: string | undefined): Promise<void> {
   const files = await Promise.all(filePaths.map(openSource));
   const progressLine = new ProgressLine();
 
@@ -35,7 +35,7 @@ export async function runSend(siteURL: string, filePaths: string[]): Promise<voi
   };
 
   try {
-    await sendOverRelay({ siteURL, files, onEvent: handleEvent, signal: cancelOnInterrupt().signal });
+    await sendOverRelay({ siteURL, files, token, onEvent: handleEvent, signal: cancelOnInterrupt().signal });
   } finally {
     progressLine.end();
   }

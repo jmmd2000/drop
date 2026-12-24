@@ -1,0 +1,62 @@
+import type { ServerErrorCode } from "@drop/protocol/server";
+import type { OwnerAccess } from "../access/ownerAccess";
+import type { Config } from "../config";
+import type { DailyBudget } from "../limits/dailyBudget";
+import { ONE_MINUTE_MS, RateLimiter } from "../limits/rateLimiter";
+import type { Client } from "./client";
+import type { WaitingRoom, WaitingRooms } from "./waitingRooms";
+
+export type JoinResult = { ok: true; room: WaitingRoom } | { ok: false; code: ServerErrorCode };
+
+/** The rules for who may start a transfer, and who may join one. It decides, and the hub acts on it. */
+export class Admission {
+  private readonly config: Config;
+  private readonly waitingRooms: WaitingRooms;
+  private readonly ownerAccess: OwnerAccess;
+  private readonly dailyBudget: DailyBudget;
+  private readonly claimLimiter: RateLimiter;
+  private readonly joinLimiter: RateLimiter;
+  private readonly totalJoinLimiter: RateLimiter;
+  private isStopping = false;
+
+  constructor(config: Config, waitingRooms: WaitingRooms, dailyBudget: DailyBudget, ownerAccess: OwnerAccess) {
+    this.config = config;
+    this.ownerAccess = ownerAccess;
+    this.waitingRooms = waitingRooms;
+    this.dailyBudget = dailyBudget;
+    this.claimLimiter = new RateLimiter(config.CLAIMS_PER_MINUTE_PER_ADDRESS, ONE_MINUTE_MS);
+    this.joinLimiter = new RateLimiter(config.JOINS_PER_MINUTE_PER_ADDRESS, ONE_MINUTE_MS);
+    this.totalJoinLimiter = new RateLimiter(config.JOINS_PER_MINUTE, ONE_MINUTE_MS);
+  }
+
+  /** Lets nobody in from now on. */
+  stop(): void {
+    this.isStopping = true;
+  }
+
+  /** Why this client can't have a code, or null when it can. The token is the one in its message, if there is one. */
+  refuseClaim(client: Client, token: string | undefined): ServerErrorCode | null {
+    if (this.closedReason) return this.closedReason;
+    if (!this.claimLimiter.allow(client.limitKey)) return "rateLimited";
+    if (!this.ownerAccess.isOwnerToken(token ?? client.ownerCookie)) return "signInRequired";
+    if (!this.dailyBudget.hasRoom(client.limitKey)) return "dailyLimitReached";
+    return null;
+  }
+
+  /** Finds the room for a join. The room isn't touched, so after a refusal its code still works for another try. */
+  checkJoin(client: Client, roomNumber: string, runningTransfers: number): JoinResult {
+    if (this.closedReason) return { ok: false, code: this.closedReason };
+    if (!this.joinLimiter.allow(client.limitKey)) return { ok: false, code: "rateLimited" };
+    if (runningTransfers >= this.config.MAX_TRANSFERS) return { ok: false, code: "busy" };
+    const room = this.waitingRooms.find(roomNumber);
+    if (!room) return { ok: false, code: "notFound" };
+    // Counted only for a code that exists, or anyone could lock everyone out by trying empty numbers.
+    if (!this.totalJoinLimiter.allow("everyone")) return { ok: false, code: "rateLimited" };
+    return { ok: true, room };
+  }
+
+  private get closedReason(): ServerErrorCode | null {
+    if (this.isStopping) return "serverStopping";
+    return this.config.RELAY_PAUSED ? "paused" : null;
+  }
+}

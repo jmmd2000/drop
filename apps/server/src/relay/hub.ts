@@ -1,12 +1,13 @@
 import type { Socket } from "node:net";
 import { clientMessageSchema, clientVersionSchema, PROTOCOL_VERSION, type ClientMessage, type ServerErrorCode, type ServerMessage } from "@drop/protocol/server";
 import type { RawData, WebSocket } from "ws";
+import type { OwnerAccess } from "../access/ownerAccess";
 import type { Config } from "../config";
 import { ConnectionLimiter } from "../limits/connectionLimiter";
 import type { DailyBudget } from "../limits/dailyBudget";
-import { ONE_MINUTE_MS, RateLimiter } from "../limits/rateLimiter";
 import { SpeedLimit } from "../limits/speedLimit";
 import { logEvent } from "../logger";
+import { Admission } from "./admission";
 import { refuseClient, sendToClient, type Client } from "./client";
 import { Heartbeat } from "./heartbeat";
 import { RelaySession, type SessionEnd, type SessionLimits } from "./session";
@@ -40,29 +41,27 @@ function readClientMessage(data: RawData): ReadResult {
   return result.success ? { ok: true, message: result.data } : { ok: false, code: "protocolError" };
 }
 
-/** Pairs clients by room number, and keeps track of every client and session. */
+/** What the request that opened a socket says about the client. */
+export type ConnectionDetails = Pick<Client, "limitKey" | "ownerCookie">;
+
+/** Keeps track of every client, and pairs the ones that are let in. */
 export class RelayHub {
   private readonly config: Config;
   private readonly clients = new Set<Client>();
   private readonly sessions = new Set<RelaySession>();
   private readonly waitingRooms: WaitingRooms;
+  private readonly admission: Admission;
   private readonly heartbeatTimer: NodeJS.Timeout;
   private readonly connectionLimiter: ConnectionLimiter;
-  private readonly claimLimiter: RateLimiter;
-  private readonly joinLimiter: RateLimiter;
-  private readonly totalJoinLimiter: RateLimiter;
   private readonly totalSpeedLimit: SpeedLimit;
   private readonly dailyBudget: DailyBudget;
-  private isStopping = false;
 
-  constructor(config: Config, dailyBudget: DailyBudget) {
+  constructor(config: Config, dailyBudget: DailyBudget, ownerAccess: OwnerAccess) {
     this.config = config;
     this.dailyBudget = dailyBudget;
     this.waitingRooms = new WaitingRooms(config.MAX_WAITING_CODES, config.CODE_LIFETIME_SECONDS * 1000, room => this.refuse(room.owner, "expired"));
+    this.admission = new Admission(config, this.waitingRooms, dailyBudget, ownerAccess);
     this.connectionLimiter = new ConnectionLimiter(config.MAX_CONNECTIONS, config.MAX_CONNECTIONS_PER_ADDRESS);
-    this.claimLimiter = new RateLimiter(config.CLAIMS_PER_MINUTE_PER_ADDRESS, ONE_MINUTE_MS);
-    this.joinLimiter = new RateLimiter(config.JOINS_PER_MINUTE_PER_ADDRESS, ONE_MINUTE_MS);
-    this.totalJoinLimiter = new RateLimiter(config.JOINS_PER_MINUTE, ONE_MINUTE_MS);
     this.totalSpeedLimit = new SpeedLimit(config.MAX_BYTES_PER_SECOND);
     this.heartbeatTimer = setInterval(() => this.dropSilentClients(), config.HEARTBEAT_SECONDS * 1000);
   }
@@ -81,7 +80,7 @@ export class RelayHub {
   }
 
   /** Takes a new client. The TCP socket is the one under the WebSocket. */
-  addConnection(socket: WebSocket, tcpSocket: Socket, limitKey: string): void {
+  addConnection(socket: WebSocket, tcpSocket: Socket, { limitKey, ownerCookie }: ConnectionDetails): void {
     socket.on("error", () => socket.terminate());
     if (!this.connectionLimiter.add(limitKey)) {
       this.turnAway(socket);
@@ -89,7 +88,7 @@ export class RelayHub {
     }
 
     const firstMessageTimer = setTimeout(() => this.refuse(client, "protocolError"), this.config.FIRST_MESSAGE_SECONDS * 1000);
-    const client: Client = { socket, limitKey, heartbeat: new Heartbeat(socket, tcpSocket), phase: { name: "connected", firstMessageTimer } };
+    const client: Client = { socket, limitKey, ownerCookie, heartbeat: new Heartbeat(socket, tcpSocket), phase: { name: "connected", firstMessageTimer } };
     this.clients.add(client);
 
     socket.on("message", (data, isBinary) => this.handleMessage(client, data, isBinary));
@@ -98,7 +97,7 @@ export class RelayHub {
 
   /** Takes no new transfers, and lets the running ones finish. Any that are left when the time is up are ended with a reason. */
   async drain(graceMs: number): Promise<void> {
-    this.isStopping = true;
+    this.admission.stop();
     for (const room of this.waitingRooms.all()) {
       this.refuse(room.owner, "serverStopping");
     }
@@ -165,12 +164,6 @@ export class RelayHub {
     }
   }
 
-  /** Why no transfer can start now, or null when one can. */
-  private get closedReason(): ServerErrorCode | null {
-    if (this.isStopping) return "serverStopping";
-    return this.config.RELAY_PAUSED ? "paused" : null;
-  }
-
   private handleFirstMessage(client: Client, data: RawData, isBinary: boolean): void {
     if (isBinary) {
       this.refuse(client, "protocolError");
@@ -181,24 +174,17 @@ export class RelayHub {
       this.refuse(client, result.code);
       return;
     }
-    if (this.closedReason) {
-      this.refuse(client, this.closedReason);
-      return;
-    }
     if (result.message.type === "claim") {
-      this.claim(client);
+      this.claim(client, result.message.token);
     } else {
       this.join(client, result.message.roomNumber);
     }
   }
 
-  private claim(client: Client): void {
-    if (!this.claimLimiter.allow(client.limitKey)) {
-      this.refuse(client, "rateLimited");
-      return;
-    }
-    if (!this.dailyBudget.hasRoom(client.limitKey)) {
-      this.refuse(client, "dailyLimitReached");
+  private claim(client: Client, token: string | undefined): void {
+    const refusal = this.admission.refuseClaim(client, token);
+    if (refusal) {
+      this.refuse(client, refusal);
       return;
     }
     const room = this.waitingRooms.open(client);
@@ -211,27 +197,14 @@ export class RelayHub {
     sendToClient(client, { type: "claimed", roomNumber: room.roomNumber, expiresInMs: this.config.CODE_LIFETIME_SECONDS * 1000 });
   }
 
-  /** Every check comes before the room is touched, so the code still works for another try. */
   private join(client: Client, roomNumber: string): void {
-    if (!this.joinLimiter.allow(client.limitKey)) {
-      this.refuse(client, "rateLimited");
-      return;
-    }
-    if (this.sessions.size >= this.config.MAX_TRANSFERS) {
-      this.refuse(client, "busy");
-      return;
-    }
-    const room = this.waitingRooms.find(roomNumber);
-    if (!room) {
-      this.refuse(client, "notFound");
-      return;
-    }
-    // Counted only for a code that exists, or anyone could lock everyone out by trying empty numbers.
-    if (!this.totalJoinLimiter.allow("everyone")) {
-      this.refuse(client, "rateLimited");
+    const result = this.admission.checkJoin(client, roomNumber, this.sessions.size);
+    if (!result.ok) {
+      this.refuse(client, result.code);
       return;
     }
 
+    const { room } = result;
     this.leavePhase(room.owner);
     this.leavePhase(client);
     const session = new RelaySession(room.owner, client, this.createSessionLimits(), (limited, code) => this.endSession(limited, { reason: "stopped", code }));

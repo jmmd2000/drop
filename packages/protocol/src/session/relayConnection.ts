@@ -39,8 +39,8 @@ export class RelayConnection implements Transport {
   }
 
   /** Asks for a room number to share. */
-  async claim(): Promise<{ roomNumber: string; expiresInMs: number }> {
-    this.sendToServer({ type: "claim", version: PROTOCOL_VERSION });
+  async claim(token?: string): Promise<{ roomNumber: string; expiresInMs: number }> {
+    this.sendToServer({ type: "claim", version: PROTOCOL_VERSION, token });
     const message = await this.serverMessages.next();
     if (message.type !== "claimed") throw new DropError("protocolError", `The server sent ${message.type} in answer to a claim`);
     return message;

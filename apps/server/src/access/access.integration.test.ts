@@ -1,9 +1,10 @@
+import { PROTOCOL_VERSION } from "@drop/protocol/server";
 import { afterEach, describe, expect, test } from "vitest";
-import type { RunningApp } from "../app";
-import { OWNER_PASSWORD, startTestApp } from "../testing/startTestApp";
+import { OWNER_PASSWORD, startTestApp, type TestApp } from "../testing/startTestApp";
+import { TestClient } from "../testing/testClient";
 
 const PUBLIC_ORIGIN = "https://drop.example.com";
-let app: RunningApp;
+let app: TestApp;
 
 async function start(settings: Record<string, string> = {}): Promise<void> {
   app = await startTestApp({ PUBLIC_ORIGIN, ...settings });
@@ -65,6 +66,45 @@ test("signing in from the command line gives a token and no cookie", async () =>
   const [body = ""] = token.split(".");
   const { expiresAt } = JSON.parse(Buffer.from(body, "base64url").toString()) as { expiresAt: number };
   expect((expiresAt - Date.now()) / 86_400_000).toBeCloseTo(365, 1);
+});
+
+describe("a claim", () => {
+  async function answerTo(claim: (client: TestClient) => void, cookie = ""): Promise<string> {
+    const client = await TestClient.connect(app, { headers: { cookie } });
+    claim(client);
+    await expect.poll(() => client.messages.length).toBe(1);
+    const [answer] = client.messages;
+    return answer?.type === "error" ? answer.code : (answer?.type ?? "nothing");
+  }
+
+  test("needs a sign-in, from a cookie or a token", async () => {
+    await start();
+    const claimWithNothing = (client: TestClient) => client.sendJSON({ type: "claim", version: PROTOCOL_VERSION });
+    const cookie = (await signIn(OWNER_PASSWORD)).headers.get("set-cookie")?.split(";")[0];
+    const { token } = (await (await signIn(OWNER_PASSWORD, "commandLine")).json()) as { token: string };
+
+    expect(await answerTo(claimWithNothing, cookie)).toBe("claimed");
+    expect(await answerTo(client => client.sendClaim(token))).toBe("claimed");
+
+    expect(await answerTo(claimWithNothing)).toBe("signInRequired");
+    expect(await answerTo(client => client.sendClaim(`${token}x`))).toBe("signInRequired");
+    expect(await answerTo(client => client.sendClaim(app.ownerAccess.createToken(-1)))).toBe("signInRequired");
+  });
+
+  test("checks the cookie again, so an open socket can't outlive its sign-in", async () => {
+    await start();
+    const cookie = `drop_owner=${app.ownerAccess.createToken(100)}`;
+    const waitThenClaim = (client: TestClient) => void setTimeout(() => client.sendJSON({ type: "claim", version: PROTOCOL_VERSION }), 150);
+    expect(await answerTo(waitThenClaim, cookie)).toBe("signInRequired");
+  });
+
+  test("is all that needs one, so a stranger can join", async () => {
+    await start();
+    const owner = await TestClient.connect(app);
+    const stranger = await TestClient.connect(app);
+    stranger.join(await owner.claim());
+    await expect.poll(() => stranger.messages).toEqual([{ type: "paired" }]);
+  });
 });
 
 describe("wrong passwords", () => {

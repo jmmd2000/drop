@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { PROTOCOL_VERSION, serverMessageSchema, type ServerMessage } from "@drop/protocol/server";
 import { WebSocket, type ClientOptions } from "ws";
-import type { RunningApp } from "../app";
+import type { TestApp } from "./startTestApp";
 
 /** A raw connection to a real server, for tests that need to send things a proper client never would. */
 export class TestClient {
@@ -9,8 +9,11 @@ export class TestClient {
   readonly messages: ServerMessage[] = [];
   readonly binaryMessages: Buffer[] = [];
 
-  private constructor(socket: WebSocket) {
+  private readonly ownerToken: string;
+
+  private constructor(socket: WebSocket, ownerToken: string) {
     this.socket = socket;
+    this.ownerToken = ownerToken;
     socket.on("message", (data, isBinary) => {
       if (isBinary) {
         this.binaryMessages.push(data as Buffer);
@@ -21,14 +24,14 @@ export class TestClient {
   }
 
   /** Connects to a running app, or to anything in front of it that has a port. */
-  static async connect({ port }: { port: number }, options: ClientOptions = {}): Promise<TestClient> {
-    const client = new TestClient(new WebSocket(`ws://localhost:${port}/ws`, options));
+  static async connect({ port, ownerToken }: Pick<TestApp, "port" | "ownerToken">, options: ClientOptions = {}): Promise<TestClient> {
+    const client = new TestClient(new WebSocket(`ws://localhost:${port}/ws`, options), ownerToken);
     await once(client.socket, "open");
     return client;
   }
 
   /** Two clients that the server has paired. */
-  static async connectPair(app: RunningApp): Promise<{ sender: TestClient; receiver: TestClient }> {
+  static async connectPair(app: TestApp): Promise<{ sender: TestClient; receiver: TestClient }> {
     const sender = await TestClient.connect(app);
     const receiver = await TestClient.connect(app);
     receiver.join(await sender.claim());
@@ -46,9 +49,13 @@ export class TestClient {
     this.socket.send(JSON.stringify(message));
   }
 
-  /** Claims a room and gives its number. */
+  sendClaim(token: string | undefined = this.ownerToken): void {
+    this.sendJSON({ type: "claim", version: PROTOCOL_VERSION, token });
+  }
+
+  /** Claims a room as the owner, and gives its number. */
   async claim(): Promise<string> {
-    this.sendJSON({ type: "claim", version: PROTOCOL_VERSION });
+    this.sendClaim();
     while (true) {
       const [message] = this.messages;
       if (message?.type === "claimed") return message.roomNumber;

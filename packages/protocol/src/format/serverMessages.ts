@@ -9,8 +9,8 @@ export const clientVersionSchema = z.object({ version: z.number().int() });
 
 /** The first message a client sends, as JSON text. */
 export const clientMessageSchema = z.discriminatedUnion("type", [
-  /** Asks for a room number to share. */
-  z.object({ type: z.literal("claim"), version: z.literal(PROTOCOL_VERSION) }),
+  /** Asks for a room number to share. The command line proves who it is with a token, and a browser with its cookie. */
+  z.object({ type: z.literal("claim"), version: z.literal(PROTOCOL_VERSION), token: z.string().max(2000).optional() }),
   /** Joins the client that is waiting on a room number. */
   z.object({ type: z.literal("join"), version: z.literal(PROTOCOL_VERSION), roomNumber: z.string().refine(isValidRoomNumber) }),
 ]);
@@ -20,6 +20,8 @@ export const serverErrorCodeSchema = z.enum([
   /** The client sent something the server doesn't accept, or nothing in time. */
   "protocolError",
   "upgradeRequired",
+  /** Only someone who is signed in can start a transfer. */
+  "signInRequired",
   /** Nobody is waiting on that room number. */
   "notFound",
   /** Nobody joined in time. */

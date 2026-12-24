@@ -1,17 +1,33 @@
 import { parseArgs } from "node:util";
 
 export const USAGE = `Usage:
+  drop login --server <site>
+  drop logout
   drop send <file> [<file> ...]
   drop receive <code or link>
 
 Options:
-  -s, --server <site>  The Drop site, such as drop.example.com. DROP_SERVER sets it too
+  -s, --server <site>  The Drop site, such as drop.example.com. DROP_SERVER sets it too,
+                       and drop login remembers it
   -y, --yes            Accept the files without asking
   -h, --help           Show this
   -v, --version        Show the version`;
 
+/** Where the site can come from when the command doesn't name one. */
+export interface Defaults {
+  /** DROP_SERVER */
+  environmentSite?: string;
+  /** The site that this computer is signed in to. */
+  signedInSite?: string;
+}
+
 export type Command =
-  { name: "help" } | { name: "version" } | { name: "send"; siteURL: string; filePaths: string[] } | { name: "receive"; siteURL: string; code: string; acceptWithoutAsking: boolean };
+  | { name: "help" }
+  | { name: "version" }
+  | { name: "login"; siteURL: string }
+  | { name: "logout" }
+  | { name: "send"; siteURL: string; filePaths: string[] }
+  | { name: "receive"; siteURL: string; code: string; acceptWithoutAsking: boolean };
 
 /** Turns what someone typed for a site into its address. Only this computer can be reached without https. */
 export function parseSiteURL(site: string): string {
@@ -36,7 +52,7 @@ function parseLink(input: string): { site: string; code: string } | null {
 }
 
 /** Reads the command line. Throws a message for the person when it doesn't make sense. */
-export function parseCommand(commandLine: string[], environment: Record<string, string | undefined>): Command {
+export function parseCommand(commandLine: string[], defaults: Defaults): Command {
   const { values, positionals } = parseArgs({
     args: commandLine,
     allowPositionals: true,
@@ -51,7 +67,9 @@ export function parseCommand(commandLine: string[], environment: Record<string, 
   const [name, ...rest] = positionals;
   if (values.help || name === undefined) return { name: "help" };
 
-  const site = values.server ?? environment.DROP_SERVER;
+  const site = values.server ?? defaults.environmentSite ?? defaults.signedInSite;
+  if (name === "login" && rest.length === 0) return { name: "login", siteURL: requireSite(site) };
+  if (name === "logout" && rest.length === 0) return { name: "logout" };
   if (name === "send" && rest.length > 0) {
     return { name: "send", siteURL: requireSite(site), filePaths: rest };
   }

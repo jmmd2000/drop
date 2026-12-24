@@ -1,10 +1,8 @@
-import { PROTOCOL_VERSION } from "@drop/protocol/server";
 import { afterEach, describe, expect, test } from "vitest";
-import type { RunningApp } from "../app";
-import { startTestApp } from "../testing/startTestApp";
+import { startTestApp, type TestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
 
-let app: RunningApp;
+let app: TestApp;
 
 afterEach(() => app.stop());
 
@@ -23,7 +21,7 @@ describe("stopping", () => {
 
     const draining = app.hub.drain(10_000);
     await expectRefused(waiting, "serverStopping");
-    alreadyOpen.sendJSON({ type: "claim", version: PROTOCOL_VERSION });
+    alreadyOpen.sendClaim();
     await expectRefused(alreadyOpen, "serverStopping");
 
     sender.socket.send(Buffer.from("still going"));
@@ -45,7 +43,7 @@ describe("stopping", () => {
 test("a paused relay refuses new transfers, and the rest still works", async () => {
   app = await startTestApp({ RELAY_PAUSED: "true" });
   const sender = await TestClient.connect(app);
-  sender.sendJSON({ type: "claim", version: PROTOCOL_VERSION });
+  sender.sendClaim();
   await expectRefused(sender, "paused");
   const receiver = await TestClient.connect(app);
   receiver.join("18");

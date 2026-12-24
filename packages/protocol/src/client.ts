@@ -1,4 +1,5 @@
 /** Everything a client needs to send and receive files. */
+export { apiErrorSchema, tokenResponseSchema, type APIErrorCode, type SignInRequest } from "./format/api";
 export { parseCode, type ParsedCode } from "./format/code";
 export { DropError, type DropErrorCode } from "./format/errors";
 export { CHUNK_BYTES } from "./format/frames";

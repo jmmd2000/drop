@@ -1,11 +1,10 @@
 import { MAX_FRAME_BYTES } from "@drop/protocol/server";
 import { afterEach, describe, expect, test } from "vitest";
-import type { RunningApp } from "../app";
 import { startSlowProxy, type SlowProxy } from "../testing/slowProxy";
-import { startTestApp } from "../testing/startTestApp";
+import { startTestApp, type TestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
 
-let app: RunningApp;
+let app: TestApp;
 let proxy: SlowProxy | undefined;
 
 async function start(settings: Record<string, string>): Promise<void> {
@@ -40,7 +39,7 @@ describe("the heartbeat", () => {
     await start({ HEARTBEAT_SECONDS: "0.1" });
     proxy = await startSlowProxy(app.port, "upload", 100_000);
     const receiver = await TestClient.connect(app);
-    const sender = await TestClient.connect(proxy);
+    const sender = await TestClient.connect({ ...app, port: proxy.port });
     receiver.join(await sender.claim());
     await expect.poll(() => sender.messages.at(-1)).toEqual({ type: "paired" });
 
@@ -52,7 +51,7 @@ describe("the heartbeat", () => {
     await start({ HEARTBEAT_SECONDS: "0.1" });
     proxy = await startSlowProxy(app.port, "download", 2_000_000);
     const sender = await TestClient.connect(app);
-    const receiver = await TestClient.connect(proxy);
+    const receiver = await TestClient.connect({ ...app, port: proxy.port });
     receiver.join(await sender.claim());
     await expect.poll(() => sender.messages.at(-1)).toEqual({ type: "paired" });
 

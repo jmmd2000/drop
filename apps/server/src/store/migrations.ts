@@ -13,4 +13,15 @@ export const MIGRATIONS: string[] = [
     name TEXT PRIMARY KEY,
     value TEXT NOT NULL
   ) STRICT`,
+  `CREATE TABLE invites (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    secret_hash BLOB NOT NULL UNIQUE,
+    max_sends INTEGER NOT NULL,
+    used_sends INTEGER NOT NULL DEFAULT 0,
+    max_bytes_per_send INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    revoked_at INTEGER
+  ) STRICT`,
 ];

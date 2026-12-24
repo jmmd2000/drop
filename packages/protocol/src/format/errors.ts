@@ -4,6 +4,10 @@ export type DropErrorCode =
   | ServerErrorCode
   /** The two sides have different codes. */
   | "wrongCode"
+  /** The files can't be offered, such as a name that isn't allowed. */
+  | "badOffer"
+  /** The receiver said no. */
+  | "declined"
   /** The other side left, or the connection dropped. */
   | "connectionLost"
   /** Something from the other side failed a check, so none of it can be trusted. */

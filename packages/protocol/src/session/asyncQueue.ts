@@ -17,6 +17,10 @@ export class AsyncQueue<Item> {
     this.limit = limit;
   }
 
+  get hasFailed(): boolean {
+    return this.failure !== null;
+  }
+
   push(item: Item): void {
     if (this.failure) return;
     const reader = this.readers.shift();

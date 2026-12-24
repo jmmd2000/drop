@@ -94,7 +94,9 @@ export async function sendFiles({ transport, code, files, onEvent }: SendOptions
   try {
     checkFilesCanBeOffered(files);
     const channel = await meetAsSender(transport, code);
+    onEvent({ type: "connected" });
     await offerFiles(channel, files);
+    onEvent({ type: "accepted" });
 
     const sender = new FileSender(channel, files, onEvent);
     void sender.readMessages();

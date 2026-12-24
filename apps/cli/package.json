@@ -1,0 +1,23 @@
+{
+  "name": "@drop/cli",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "drop": "dist/drop.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@drop/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "tsx": "4.23.16"
+  }
+}

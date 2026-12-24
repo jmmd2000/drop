@@ -2,6 +2,9 @@ import type { ServerErrorCode } from "./serverMessages";
 
 export type DropErrorCode =
   | ServerErrorCode
+  /** The code has a mistake in it, so nothing was sent. */
+  | "invalidCode"
+  | "serverUnreachable"
   /** The two sides have different codes. */
   | "wrongCode"
   /** The files can't be offered, such as a name that isn't allowed. */

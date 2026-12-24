@@ -9,13 +9,17 @@ const nodeTests = {
   environment: "node",
 };
 
+const nodeIntegrationTests = { ...nodeTests, include: [integrationTests], exclude: configDefaults.exclude };
+
 export default defineConfig({
   test: {
     reporters: ["dot"],
     projects: [
       { test: { ...nodeTests, name: "protocol-unit", root: "packages/protocol" } },
       { test: { ...nodeTests, name: "server-unit", root: "apps/server" } },
-      { test: { ...nodeTests, name: "server-integration", root: "apps/server", include: [integrationTests], exclude: configDefaults.exclude, setupFiles: ["src/testing/silenceLogs.ts"] } },
+      { test: { ...nodeTests, name: "cli-unit", root: "apps/cli" } },
+      { test: { ...nodeIntegrationTests, name: "server-integration", root: "apps/server", setupFiles: ["src/testing/silenceLogs.ts"] } },
+      { test: { ...nodeIntegrationTests, name: "cli-integration", root: "apps/cli" } },
     ],
   },
 });

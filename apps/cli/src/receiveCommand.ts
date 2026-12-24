@@ -1,0 +1,54 @@
+import { createInterface } from "node:readline";
+import { formatBytes, receiveOverRelay, totalSize, type OfferedFile, type SinkFactory, type TransferEvent } from "@drop/protocol/client";
+import { createFileSink } from "./localFiles";
+import { printResult, printStatus, ProgressLine } from "./output";
+
+/** Asks a question that needs a yes. Anything else is a no, and so is closing the input. */
+function askYesNo(question: string): Promise<boolean> {
+  const terminal = createInterface({ input: process.stdin, output: process.stderr });
+  return new Promise(resolve => {
+    terminal.once("close", () => resolve(false));
+    terminal.question(`${question} [y/N] `, answer => {
+      resolve(/^y(es)?$/i.test(answer.trim()));
+      terminal.close();
+    });
+  });
+}
+
+function printOffer(files: OfferedFile[]): void {
+  for (const file of files) {
+    printStatus(`  ${file.name}  ${formatBytes(file.size)}`);
+  }
+}
+
+/** Joins a sender and saves its files in the current folder. */
+export async function runReceive(siteURL: string, code: string, acceptWithoutAsking: boolean): Promise<void> {
+  // Checked before joining, because joining uses up the code.
+  if (!acceptWithoutAsking && !process.stdin.isTTY) throw new Error("There is no terminal to ask in. Add --yes to accept the files without asking.");
+
+  const progressLine = new ProgressLine();
+  const savedPaths: string[] = [];
+  const createSink: SinkFactory = file => createFileSink(".", file.name, savedPath => savedPaths.push(savedPath));
+
+  const decide = async (files: OfferedFile[]): Promise<SinkFactory | null> => {
+    printOffer(files);
+    const question = files.length === 1 ? "Accept this file?" : `Accept these ${files.length} files, ${formatBytes(totalSize(files))}?`;
+    return acceptWithoutAsking || (await askYesNo(question)) ? createSink : null;
+  };
+
+  const handleEvent = (event: TransferEvent): void => {
+    if (event.type === "progress") {
+      progressLine.draw(event);
+    } else if (event.type === "fileFinished") {
+      progressLine.end();
+      printResult(`${event.hash}  ${savedPaths[event.fileNumber]}`);
+    }
+  };
+
+  try {
+    const isAccepted = await receiveOverRelay({ siteURL, code, decide, onEvent: handleEvent });
+    if (!isAccepted) printStatus("Declined.");
+  } finally {
+    progressLine.end();
+  }
+}

@@ -7,9 +7,9 @@ import ts from "typescript-eslint";
 
 const gitignorePath = path.resolve(import.meta.dirname, ".gitignore");
 
-function forbidImports(files, folders) {
+function forbidImports(files, folders, ignores = []) {
   const patterns = folders.map(folder => ({ regex: `(^|/)${folder}(/|$)`, message: `This file can't import from ${folder}.` }));
-  return { files, rules: { "no-restricted-imports": ["error", { patterns }] } };
+  return { files, ignores, rules: { "no-restricted-imports": ["error", { patterns }] } };
 }
 
 export default defineConfig(
@@ -50,5 +50,8 @@ export default defineConfig(
   },
   // The protocol package has three layers: session uses crypto, and crypto uses format. The server's entry point is only format.
   forbidImports(["packages/protocol/src/format/**", "packages/protocol/src/server.ts"], ["crypto", "session"]),
-  forbidImports(["packages/protocol/src/crypto/**"], ["session"])
+  forbidImports(["packages/protocol/src/crypto/**"], ["session"]),
+  // The server never encrypts or decrypts anything. Its tests use a real client.
+  forbidImports(["apps/server/src/**"], ["@drop/protocol/client"], ["**/*.test.ts"]),
+  forbidImports(["apps/cli/src/**"], ["@drop/protocol/server"])
 );

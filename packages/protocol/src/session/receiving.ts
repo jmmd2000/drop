@@ -84,6 +84,7 @@ class FileReceiver {
 export async function receiveFiles({ transport, code, decide, onEvent }: ReceiveOptions): Promise<boolean> {
   try {
     const channel = await meetAsReceiver(transport, code);
+    onEvent({ type: "connected" });
     const { files } = await channel.expect("offer");
     const createSink = await decide(files);
     if (!createSink) {
@@ -91,6 +92,7 @@ export async function receiveFiles({ transport, code, decide, onEvent }: Receive
       return false;
     }
     await channel.send({ type: "accept" });
+    onEvent({ type: "accepted" });
 
     const receiver = new FileReceiver(channel, files, onEvent);
     for (const [fileNumber, file] of files.entries()) {

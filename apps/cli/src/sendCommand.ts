@@ -1,0 +1,38 @@
+import { sendOverRelay, type TransferEvent } from "@drop/protocol/client";
+import { openSource } from "./localFiles";
+import { printResult, printStatus, ProgressLine } from "./output";
+
+/** Offers files under a new code, and sends them to whoever joins with it. */
+export async function runSend(siteURL: string, filePaths: string[]): Promise<void> {
+  const files = await Promise.all(filePaths.map(openSource));
+  const progressLine = new ProgressLine();
+
+  const handleEvent = (event: TransferEvent): void => {
+    switch (event.type) {
+      case "codeReady":
+        printResult(event.code);
+        printStatus(`On the other device, run: drop receive ${event.code}`);
+        printStatus(`Or open ${siteURL}/#${event.code}`);
+        return;
+      case "connected":
+        printStatus("Connected. Waiting for an answer.");
+        return;
+      case "accepted":
+        printStatus("Accepted.");
+        return;
+      case "progress":
+        progressLine.draw(event);
+        return;
+      case "fileFinished":
+        progressLine.end();
+        printResult(`${event.hash}  ${files[event.fileNumber]?.name}`);
+        return;
+    }
+  };
+
+  try {
+    await sendOverRelay({ siteURL, files, onEvent: handleEvent });
+  } finally {
+    progressLine.end();
+  }
+}

@@ -4,7 +4,7 @@ import type { RawData, WebSocket } from "ws";
 import type { Config } from "../config";
 import { ConnectionLimiter } from "../limits/connectionLimiter";
 import type { DailyBudget } from "../limits/dailyBudget";
-import { RateLimiter } from "../limits/rateLimiter";
+import { ONE_MINUTE_MS, RateLimiter } from "../limits/rateLimiter";
 import { SpeedLimit } from "../limits/speedLimit";
 import { logEvent } from "../logger";
 import { refuseClient, sendToClient, type Client } from "./client";
@@ -60,9 +60,9 @@ export class RelayHub {
     this.dailyBudget = dailyBudget;
     this.waitingRooms = new WaitingRooms(config.MAX_WAITING_CODES, config.CODE_LIFETIME_SECONDS * 1000, room => this.refuse(room.owner, "expired"));
     this.connectionLimiter = new ConnectionLimiter(config.MAX_CONNECTIONS, config.MAX_CONNECTIONS_PER_ADDRESS);
-    this.claimLimiter = new RateLimiter(config.CLAIMS_PER_MINUTE_PER_ADDRESS);
-    this.joinLimiter = new RateLimiter(config.JOINS_PER_MINUTE_PER_ADDRESS);
-    this.totalJoinLimiter = new RateLimiter(config.JOINS_PER_MINUTE);
+    this.claimLimiter = new RateLimiter(config.CLAIMS_PER_MINUTE_PER_ADDRESS, ONE_MINUTE_MS);
+    this.joinLimiter = new RateLimiter(config.JOINS_PER_MINUTE_PER_ADDRESS, ONE_MINUTE_MS);
+    this.totalJoinLimiter = new RateLimiter(config.JOINS_PER_MINUTE, ONE_MINUTE_MS);
     this.totalSpeedLimit = new SpeedLimit(config.MAX_BYTES_PER_SECOND);
     this.heartbeatTimer = setInterval(() => this.dropSilentClients(), config.HEARTBEAT_SECONDS * 1000);
   }

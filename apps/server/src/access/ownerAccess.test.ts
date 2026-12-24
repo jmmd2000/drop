@@ -1,0 +1,51 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { openDatabase } from "../store/database";
+import { SettingsStore } from "../store/settingsStore";
+import { OwnerAccess } from "./ownerAccess";
+
+const PASSWORD = "correct horse battery";
+let settings: SettingsStore;
+let owner: OwnerAccess;
+
+beforeEach(async () => {
+  settings = new SettingsStore(openDatabase(":memory:"));
+  owner = await OwnerAccess.create(PASSWORD, settings);
+});
+
+afterEach(() => vi.useRealTimers());
+
+test("knows the password from any other", async () => {
+  await expect(owner.isPassword(PASSWORD)).resolves.toBe(true);
+  await expect(owner.isPassword(`${PASSWORD} `)).resolves.toBe(false);
+});
+
+describe("a token", () => {
+  test("works until it runs out", () => {
+    vi.useFakeTimers();
+    const token = owner.createToken(1000);
+    expect(owner.isOwnerToken(token)).toBe(true);
+    vi.advanceTimersByTime(1000);
+    expect(owner.isOwnerToken(token)).toBe(false);
+  });
+
+  test("survives a restart, and ends when the password changes", async () => {
+    const token = owner.createToken(60_000);
+    const restarted = await OwnerAccess.create(PASSWORD, settings);
+    expect(restarted.isOwnerToken(token)).toBe(true);
+    const changed = await OwnerAccess.create("a different password", settings);
+    expect(changed.isOwnerToken(token)).toBe(false);
+  });
+
+  test("from another install doesn't work, even with the same password", async () => {
+    const other = await OwnerAccess.create(PASSWORD, new SettingsStore(openDatabase(":memory:")));
+    expect(owner.isOwnerToken(other.createToken(60_000))).toBe(false);
+  });
+
+  test("that is changed or made up doesn't work", () => {
+    const [body = "", signature = ""] = owner.createToken(60_000).split(".");
+    const longerBody = Buffer.from(JSON.stringify({ kind: "owner", expiresAt: Number.MAX_SAFE_INTEGER })).toString("base64url");
+    for (const token of [undefined, "", ".", "nonsense", `${longerBody}.${signature}`, `${body}.`, `${body}.${signature}.x`]) {
+      expect(owner.isOwnerToken(token)).toBe(false);
+    }
+  });
+});

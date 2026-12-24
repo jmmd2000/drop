@@ -13,6 +13,8 @@ const bytesSchema = z.coerce.number().int().positive();
 export const configSchema = z.object({
   /** The address people open. Only pages from this address can connect to the relay. */
   PUBLIC_ORIGIN: z.url({ protocol: /^https?$/ }).transform(value => new URL(value).origin),
+  /** What the owner signs in with. A long one can't be guessed at the speed that the server allows. */
+  OWNER_PASSWORD: z.string().min(16, "Use at least 16 characters"),
   /** 0 picks any free port. */
   PORT: z.coerce.number().int().min(0).max(65_535).default(3000),
   /** Where the server keeps what must survive a restart. */

@@ -1,3 +1,5 @@
+import { DropError } from "./errors";
+
 /** The first byte of every binary frame. */
 export const FrameType = {
   control: 1,
@@ -76,20 +78,20 @@ export function encodeChunkFrame(position: ChunkPosition, ciphertext: Uint8Array
 }
 
 function decodeControlBody(body: Uint8Array<ArrayBuffer>): ControlFrame {
-  if (body.length < COUNTER_BYTES + AES_GCM_TAG_BYTES) throw new Error("The control frame is too short");
-  if (body.length > COUNTER_BYTES + MAX_CONTROL_CIPHERTEXT_BYTES) throw new Error("The control frame is too big");
+  if (body.length < COUNTER_BYTES + AES_GCM_TAG_BYTES) throw new DropError("corrupt", "The control frame is too short");
+  if (body.length > COUNTER_BYTES + MAX_CONTROL_CIPHERTEXT_BYTES) throw new DropError("corrupt", "The control frame is too big");
 
   const counter = Number(new DataView(body.buffer, body.byteOffset, body.byteLength).getBigUint64(0, false));
   return { type: "control", counter, ciphertext: body.subarray(COUNTER_BYTES) };
 }
 
 function decodeChunkBody(body: Uint8Array<ArrayBuffer>): ChunkFrame {
-  if (body.length < CHUNK_POSITION_BYTES + AES_GCM_TAG_BYTES) throw new Error("The chunk frame is too short");
-  if (body.length > CHUNK_POSITION_BYTES + CHUNK_BYTES + AES_GCM_TAG_BYTES) throw new Error("The chunk frame is too big");
+  if (body.length < CHUNK_POSITION_BYTES + AES_GCM_TAG_BYTES) throw new DropError("corrupt", "The chunk frame is too short");
+  if (body.length > CHUNK_POSITION_BYTES + CHUNK_BYTES + AES_GCM_TAG_BYTES) throw new DropError("corrupt", "The chunk frame is too big");
 
   const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
   const lastByte = view.getUint8(FILE_NUMBER_BYTES + CHUNK_NUMBER_BYTES);
-  if (lastByte > 1) throw new Error("The chunk frame's last-chunk byte is not 0 or 1");
+  if (lastByte > 1) throw new DropError("corrupt", "The chunk frame's last-chunk byte is not 0 or 1");
 
   const position = {
     fileNumber: view.getUint32(0, false),
@@ -112,6 +114,6 @@ export function decodeFrame(frame: Uint8Array<ArrayBuffer>): Frame {
       return decodeChunkBody(body);
     case undefined:
     default:
-      throw new Error(`Unknown frame type ${frame[0]}`);
+      throw new DropError("corrupt", `Unknown frame type ${frame[0]}`);
   }
 }

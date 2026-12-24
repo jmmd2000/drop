@@ -7,6 +7,11 @@ import ts from "typescript-eslint";
 
 const gitignorePath = path.resolve(import.meta.dirname, ".gitignore");
 
+function forbidImports(files, folders) {
+  const patterns = folders.map(folder => ({ regex: `(^|/)${folder}(/|$)`, message: `This file can't import from ${folder}.` }));
+  return { files, rules: { "no-restricted-imports": ["error", { patterns }] } };
+}
+
 export default defineConfig(
   includeIgnoreFile(gitignorePath),
   js.configs.recommended,
@@ -43,11 +48,7 @@ export default defineConfig(
       "@typescript-eslint/no-non-null-assertion": "error",
     },
   },
-  {
-    // Code in format describes what crosses the network, so it must not depend on crypto code. The server's entry point can't either.
-    files: ["packages/protocol/src/format/**", "packages/protocol/src/server.ts"],
-    rules: {
-      "no-restricted-imports": ["error", { patterns: [{ regex: "(^|/)crypto(/|$)", message: "The format folder and the server's entry point can't import from crypto." }] }],
-    },
-  }
+  // The protocol package has three layers: session uses crypto, and crypto uses format. The server's entry point is only format.
+  forbidImports(["packages/protocol/src/format/**", "packages/protocol/src/server.ts"], ["crypto", "session"]),
+  forbidImports(["packages/protocol/src/crypto/**"], ["session"])
 );

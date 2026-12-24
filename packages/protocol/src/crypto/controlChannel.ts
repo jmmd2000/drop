@@ -1,4 +1,5 @@
 import { utf8ToBytes } from "@noble/hashes/utils.js";
+import { DropError } from "../format/errors";
 import { encodeControlFrame, MAX_CONTROL_JSON_BYTES, type ControlFrame } from "../format/frames";
 
 const CONTROL_AAD = utf8ToBytes("drop/1/control");
@@ -47,7 +48,7 @@ export class ControlOpener<Message> {
   }
 
   async open(frame: ControlFrame): Promise<Message> {
-    if (frame.counter !== this.nextCounter) throw new Error("A control message arrived out of order");
+    if (frame.counter !== this.nextCounter) throw new DropError("corrupt", "A control message arrived out of order");
     // Moves on before the await, so a copy of this frame opened at the same moment fails the check above.
     this.nextCounter += 1;
 
@@ -55,13 +56,13 @@ export class ControlOpener<Message> {
     try {
       plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: controlNonce(frame.counter), additionalData: CONTROL_AAD }, this.key, frame.ciphertext);
     } catch (error) {
-      throw new Error("A control message failed its check", { cause: error });
+      throw new DropError("corrupt", "A control message failed its check", { cause: error });
     }
 
     try {
       return this.parse(JSON.parse(new TextDecoder().decode(plaintext)));
     } catch (error) {
-      throw new Error("A control message is not one this side can read", { cause: error });
+      throw new DropError("corrupt", "A control message is not one this side can read", { cause: error });
     }
   }
 }

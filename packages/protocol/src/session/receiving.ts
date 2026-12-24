@@ -2,20 +2,16 @@ import { FileOpener } from "../crypto/fileChunks";
 import { DropError } from "../format/errors";
 import type { OfferedFile } from "../format/peerMessages";
 import { totalSize, type FileSink, type SinkFactory, type TransferEvent } from "./files";
-import { meetAsReceiver } from "./meeting";
 import type { PeerChannel } from "./peerChannel";
 import { ProgressMeter } from "./progressMeter";
-import type { Transport } from "./transport";
+import { runSession, type SessionOptions } from "./runSession";
 
 /** How often the receiver tells the sender what it has written. */
 const ACKNOWLEDGE_EVERY_CHUNKS = 8;
 
-export interface ReceiveOptions {
-  transport: Transport;
-  code: string;
+export interface ReceiveOptions extends SessionOptions {
   /** Shows the offer to the person. Resolves with where to put the files, or null to decline them. The signal aborts when there is nothing left to decide. */
   decide: (files: OfferedFile[], signal: AbortSignal) => Promise<SinkFactory | null>;
-  onEvent: (event: TransferEvent) => void;
 }
 
 /** Receives the files after they are accepted. */
@@ -81,10 +77,9 @@ class FileReceiver {
 }
 
 /** Meets the sender, answers its offer and receives the files. Resolves with false if they were declined. Always closes the transport. */
-export async function receiveFiles({ transport, code, decide, onEvent }: ReceiveOptions): Promise<boolean> {
-  try {
-    const channel = await meetAsReceiver(transport, code);
-    onEvent({ type: "connected" });
+export async function receiveFiles(options: ReceiveOptions): Promise<boolean> {
+  const { decide, onEvent } = options;
+  return runSession("receiver", options, async channel => {
     const { files } = await channel.expect("offer");
     const createSink = await channel.waitFor(decide(files, channel.endSignal));
     if (!createSink) {
@@ -100,7 +95,5 @@ export async function receiveFiles({ transport, code, decide, onEvent }: Receive
     }
     await receiver.finish();
     return true;
-  } finally {
-    transport.close();
-  }
+  });
 }

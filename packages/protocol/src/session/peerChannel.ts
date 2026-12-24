@@ -4,6 +4,7 @@ import { DropError } from "../format/errors";
 import { decodeFrame, type ChunkFrame } from "../format/frames";
 import { peerMessageSchema, type PeerMessage, type PeerMessageOf } from "../format/peerMessages";
 import { AsyncQueue } from "./asyncQueue";
+import { cancelledByPeer } from "./cancelling";
 import { MAX_UNREAD_FRAMES, type Transport } from "./transport";
 
 export type PeerRole = "sender" | "receiver";
@@ -86,6 +87,20 @@ export class PeerChannel {
     return sent;
   }
 
+  /** Ends the conversation on this side, so everything that waits for the other side fails at once. */
+  end(error: Error): void {
+    this.inbox.failNow(error);
+    this.endController.abort(error);
+  }
+
+  private handleMessage(message: PeerMessage): void {
+    if (message.type === "cancel") {
+      this.end(cancelledByPeer(message.reason));
+    } else {
+      this.inbox.push(message);
+    }
+  }
+
   private async readFrames(): Promise<void> {
     try {
       while (true) {
@@ -93,7 +108,10 @@ export class PeerChannel {
         if (frame.type === "chunk") {
           this.inbox.push(frame);
         } else if (frame.type === "control") {
-          this.inbox.push(await this.opener.open(frame));
+          this.handleMessage(await this.opener.open(frame));
+        } else if (frame.type === "cancelled") {
+          // The other side cancelled at the very end of the handshake, before it had this channel.
+          throw cancelledByPeer("cancelled");
         } else {
           throw new DropError("corrupt", `A ${frame.type} frame arrived after the handshake`);
         }

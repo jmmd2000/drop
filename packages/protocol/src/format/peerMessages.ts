@@ -32,6 +32,10 @@ const fileHashSchema = z.string().regex(/^[0-9a-f]{64}$/);
 
 export const offeredFilesSchema = z.array(offeredFileSchema).min(1, "There are no files").max(MAX_OFFERED_FILES, `There are more than ${MAX_OFFERED_FILES} files`);
 
+/** Why a side ends a transfer before it's done. */
+export const cancelReasonSchema = z.enum(["cancelled"]);
+export type CancelReason = z.infer<typeof cancelReasonSchema>;
+
 /** What the two sides say to each other, encrypted. Each one is checked after it's decrypted. */
 export const peerMessageSchema = z.discriminatedUnion("type", [
   /** The paths a side can use. It can name ones that the other side has never heard of. */
@@ -48,6 +52,7 @@ export const peerMessageSchema = z.discriminatedUnion("type", [
   /** The receiver has the whole file, with this SHA-256. */
   z.object({ type: z.literal("fileReceived"), fileNumber: z.number().int().min(0), hash: fileHashSchema }),
   z.object({ type: z.literal("done") }),
+  z.object({ type: z.literal("cancel"), reason: cancelReasonSchema }),
 ]);
 export type PeerMessage = z.infer<typeof peerMessageSchema>;
 

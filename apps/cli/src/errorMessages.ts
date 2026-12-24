@@ -2,6 +2,7 @@ import { DropError, type DropErrorCode } from "@drop/protocol/client";
 
 const MESSAGES: Record<DropErrorCode, string> = {
   badOffer: "These files can't be sent.",
+  cancelled: "Cancelled.",
   busy: "The server is busy. Try again soon.",
   connectionLost: "The connection was lost. Start again with a new code.",
   corrupt: "The transfer failed a check, so it was stopped. Start again with a new code.",
@@ -18,6 +19,7 @@ const MESSAGES: Record<DropErrorCode, string> = {
 /** What to show the person for any error. */
 export function messageForError(error: unknown): string {
   if (error instanceof DropError) {
+    if (error.code === "cancelled" && error.isFromPeer) return "The other side cancelled.";
     // Only this message says which rule a file breaks.
     return error.code === "badOffer" ? `${MESSAGES.badOffer} ${error.message}.` : MESSAGES[error.code];
   }

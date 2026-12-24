@@ -1,6 +1,7 @@
 import { DropError } from "../format/errors";
 import { PROTOCOL_VERSION, serverMessageSchema, type ClientMessage, type ServerMessage } from "../format/serverMessages";
 import { AsyncQueue } from "./asyncQueue";
+import { runCancellable } from "./cancelling";
 import { MAX_UNREAD_FRAMES, type Transport } from "./transport";
 
 /** The relay's address on a site, such as wss://drop.example.com/ws for https://drop.example.com. */
@@ -22,14 +23,19 @@ export class RelayConnection implements Transport {
     socket.addEventListener("close", () => this.fail(new DropError("connectionLost", "The connection to the server closed")));
   }
 
-  static connect(siteURL: string): Promise<RelayConnection> {
+  static connect(siteURL: string, signal?: AbortSignal): Promise<RelayConnection> {
     const socket = new WebSocket(relayURL(siteURL));
     socket.binaryType = "arraybuffer";
     const connection = new RelayConnection(socket);
-    return new Promise((resolve, reject) => {
+    const opened = new Promise<RelayConnection>((resolve, reject) => {
       socket.addEventListener("open", () => resolve(connection));
       socket.addEventListener("error", () => reject(new DropError("serverUnreachable", `Could not connect to ${siteURL}`)));
     });
+    return runCancellable(
+      signal,
+      () => socket.close(),
+      () => opened
+    );
   }
 
   /** Asks for a room number to share. */

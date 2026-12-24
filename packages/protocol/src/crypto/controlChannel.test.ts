@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { decodeFrame } from "../format/frames";
+import { decodeFrame, type ControlFrame } from "../format/frames";
 import { ControlOpener, ControlSealer } from "./controlChannel";
 import { deriveSessionKeys } from "./sessionKeys";
 
@@ -13,6 +13,12 @@ function parseNote(value: unknown): Note {
     return { type: "note", text: value.text };
   }
   throw new Error("Not a note");
+}
+
+function decodeControlFrame(bytes: Uint8Array<ArrayBuffer>): ControlFrame {
+  const frame = decodeFrame(bytes);
+  if (frame.type !== "control") throw new Error("Not a control frame");
+  return frame;
 }
 
 async function newChannel() {
@@ -31,13 +37,13 @@ describe("control messages", () => {
     const { sealer, opener } = await newChannel();
     for (const text of ["first", "second", "third"]) {
       const frame = await sealer.seal(note(text));
-      await expect(opener.open(decodeFrame(frame))).resolves.toEqual(note(text));
+      await expect(opener.open(decodeControlFrame(frame))).resolves.toEqual(note(text));
     }
   });
 
   test("fail when repeated", async () => {
     const { sealer, opener } = await newChannel();
-    const frame = decodeFrame(await sealer.seal(note("once")));
+    const frame = decodeControlFrame(await sealer.seal(note("once")));
     await opener.open(frame);
     await expect(opener.open(frame)).rejects.toThrow(/out of order/);
   });
@@ -45,20 +51,20 @@ describe("control messages", () => {
   test("fail when one goes missing", async () => {
     const { sealer, opener } = await newChannel();
     await sealer.seal(note("lost"));
-    const second = decodeFrame(await sealer.seal(note("second")));
+    const second = decodeControlFrame(await sealer.seal(note("second")));
     await expect(opener.open(second)).rejects.toThrow(/out of order/);
   });
 
   test("fail when they arrive in the wrong order", async () => {
     const { sealer, opener } = await newChannel();
     await sealer.seal(note("first"));
-    const second = decodeFrame(await sealer.seal(note("second")));
+    const second = decodeControlFrame(await sealer.seal(note("second")));
     await expect(opener.open(second)).rejects.toThrow(/out of order/);
   });
 
   test("open only once when the same frame is opened twice at the same moment", async () => {
     const { sealer, opener } = await newChannel();
-    const frame = decodeFrame(await sealer.seal(note("once")));
+    const frame = decodeControlFrame(await sealer.seal(note("once")));
     const results = await Promise.allSettled([opener.open(frame), opener.open(frame)]);
     expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
   });
@@ -72,7 +78,7 @@ describe("control messages", () => {
       changed[index] = (changed[index] ?? 0) ^ 0x01;
       const opener = new ControlOpener<Note>(keys.controlFromSender, parseNote);
       try {
-        await opener.open(decodeFrame(changed));
+        await opener.open(decodeControlFrame(changed));
       } catch {
         failures += 1;
       }
@@ -83,7 +89,7 @@ describe("control messages", () => {
   test("fail when opened with the other direction's key", async () => {
     const { keys, sealer } = await newChannel();
     const opener = new ControlOpener<Note>(keys.controlFromReceiver, parseNote);
-    const frame = decodeFrame(await sealer.seal(note("wrong way")));
+    const frame = decodeControlFrame(await sealer.seal(note("wrong way")));
     await expect(opener.open(frame)).rejects.toThrow(/failed its check/);
   });
 
@@ -96,7 +102,7 @@ describe("control messages", () => {
     const { keys } = await newChannel();
     const sealer = new ControlSealer<{ type: string }>(keys.controlFromSender);
     const opener = new ControlOpener<Note>(keys.controlFromSender, parseNote);
-    const frame = decodeFrame(await sealer.seal({ type: "other" }));
+    const frame = decodeControlFrame(await sealer.seal({ type: "other" }));
     await expect(opener.open(frame)).rejects.toThrow(/not one this side can read/);
   });
 });

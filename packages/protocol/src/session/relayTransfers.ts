@@ -31,12 +31,12 @@ export async function sendOverRelay({ siteURL, files, token, onEvent, signal, ti
   try {
     const code = await runCancellable(
       signal,
-      () => connection.close(),
+      () => void connection.close(),
       () => waitForReceiver(connection, token, onEvent)
     );
     await sendFiles({ transport: connection, code, files, onEvent, signal, timeLimits });
   } finally {
-    connection.close();
+    void connection.close();
   }
 }
 
@@ -62,12 +62,12 @@ async function joinWhenPossible(roomNumber: string, { siteURL, onEvent, signal, 
     try {
       await runCancellable(
         signal,
-        () => connection.close(),
+        () => void connection.close(),
         () => connection.join(roomNumber)
       );
       return connection;
     } catch (error) {
-      connection.close();
+      void connection.close();
       const reason = retryReasonOf(error);
       if (!reason || performance.now() > lastTryAt) throw error;
       if (reason !== lastReason) onEvent({ type: "waitingForServer", reason });

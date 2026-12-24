@@ -9,6 +9,9 @@ export interface Transport {
   send(frame: Uint8Array<ArrayBuffer>): Promise<void>;
   /** The next frame from the peer. Fails with a DropError once the path is gone and every frame has been read. */
   receive(): Promise<Uint8Array<ArrayBuffer>>;
-  /** Lets frames that were already sent go out. Any send or receive that is still waiting fails. */
-  close(): void;
+  /**
+   * Any send or receive that is still waiting fails. Resolves once the frames that were already sent have gone out,
+   * which can take long on a slow path.
+   */
+  close(): Promise<void>;
 }

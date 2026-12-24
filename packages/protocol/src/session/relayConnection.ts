@@ -4,6 +4,10 @@ import { AsyncQueue } from "./asyncQueue";
 import { runCancellable } from "./cancelling";
 import { MAX_UNREAD_FRAMES, type Transport } from "./transport";
 
+/** How much can wait in the socket. A cancel has to wait behind it, so a slow connection must not have much. */
+const MAX_QUEUED_BYTES = 512 * 1024;
+const CHECK_QUEUE_EVERY_MS = 5;
+
 /** The relay's address on a site, such as wss://drop.example.com/ws for https://drop.example.com. */
 function relayURL(siteURL: string): URL {
   const url = new URL("/ws", siteURL);
@@ -17,8 +21,11 @@ export class RelayConnection implements Transport {
   private readonly serverMessages = new AsyncQueue<ServerMessage>();
   private readonly frames = new AsyncQueue<Uint8Array<ArrayBuffer>>(MAX_UNREAD_FRAMES);
 
+  private readonly closed: Promise<void>;
+
   private constructor(socket: WebSocket) {
     this.socket = socket;
+    this.closed = new Promise(resolve => socket.addEventListener("close", () => resolve()));
     socket.addEventListener("message", (event: MessageEvent<string | ArrayBuffer>) => this.handleMessage(event.data));
     socket.addEventListener("close", () => this.fail(new DropError("connectionLost", "The connection to the server closed")));
   }
@@ -61,14 +68,19 @@ export class RelayConnection implements Transport {
   async send(frame: Uint8Array<ArrayBuffer>): Promise<void> {
     if (this.socket.readyState !== WebSocket.OPEN) throw new DropError("connectionLost", "The connection to the server is closed");
     this.socket.send(frame);
+    // A socket has no event for this, so it has to be asked.
+    while (this.socket.bufferedAmount > MAX_QUEUED_BYTES && this.socket.readyState === WebSocket.OPEN) {
+      await new Promise(resolve => setTimeout(resolve, CHECK_QUEUE_EVERY_MS));
+    }
   }
 
   receive(): Promise<Uint8Array<ArrayBuffer>> {
     return this.frames.next();
   }
 
-  close(): void {
+  close(): Promise<void> {
     this.socket.close();
+    return this.closed;
   }
 
   private sendToServer(message: ClientMessage): void {
@@ -79,7 +91,7 @@ export class RelayConnection implements Transport {
     if (typeof data !== "string") {
       this.frames.push(new Uint8Array(data));
       // Nothing reads a queue that is over its limit, so the socket would only waste bandwidth.
-      if (this.frames.failure) this.close();
+      if (this.frames.failure) this.socket.close();
       return;
     }
 

@@ -59,6 +59,6 @@ export async function save<Result>(file: OfferedFile, step: () => Promise<Result
   }
 }
 
-export function totalSize(files: OfferedFile[]): number {
+export function totalSize(files: Pick<OfferedFile, "size">[]): number {
   return files.reduce((total, file) => total + file.size, 0);
 }

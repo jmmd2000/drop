@@ -36,6 +36,8 @@ export const inviteSummarySchema = z.object({
 });
 export type InviteSummary = z.infer<typeof inviteSummarySchema>;
 
+export const inviteListSchema = z.object({ invites: z.array(inviteSummarySchema) });
+
 /** The link that the guest gets. The server can't show it again. */
 export const createdInviteSchema = z.object({ link: z.string() });
 

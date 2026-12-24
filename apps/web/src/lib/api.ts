@@ -1,32 +1,70 @@
-import { apiErrorSchema, whoAmISchema, type APIErrorCode, type SignInRequest, type WhoAmI } from "@drop/protocol/client";
+import {
+  apiErrorSchema,
+  createdInviteSchema,
+  inviteListSchema,
+  whoAmISchema,
+  type APIErrorCode,
+  type InviteSummary,
+  type NewInviteRequest,
+  type SignInRequest,
+  type WhoAmI,
+} from "@drop/protocol/client";
 
-/** Why a request failed. The server gave a reason, or it couldn't be reached. */
+/** Why a request failed. The server gave a reason, or it didn't answer like it should. */
 export type APIFailure = APIErrorCode | "serverUnreachable";
 
-/** Posts to the site's own API. Resolves with why it failed, or null when it worked. */
-async function post(path: string, body: unknown): Promise<APIFailure | null> {
-  let response: Response;
+export type APIResult<Data> = { ok: true; data: Data } | { ok: false; failure: APIFailure };
+
+/** Anything with a Zod schema's `parse`. */
+interface Parser<Data> {
+  parse(value: unknown): Data;
+}
+
+const nothing: Parser<void> = { parse: () => undefined };
+
+/** Calls the site's own API, and checks what comes back. */
+async function callAPI<Data>(method: string, path: string, parser: Parser<Data>, body?: unknown): Promise<APIResult<Data>> {
   try {
-    response = await fetch(`/api${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const response = await fetch(`/api${path}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const answer: unknown = response.status === 204 ? null : await response.json();
+    if (!response.ok) return { ok: false, failure: apiErrorSchema.parse(answer).error };
+    return { ok: true, data: parser.parse(answer) };
   } catch {
-    return "serverUnreachable";
+    return { ok: false, failure: "serverUnreachable" };
   }
-  if (response.ok) return null;
-  const result = apiErrorSchema.safeParse(await response.json().catch(() => null));
-  return result.success ? result.data.error : "serverUnreachable";
 }
 
 /** Who the server takes this browser for. Nobody, if it can't be asked. */
 export async function getWhoAmI(): Promise<WhoAmI> {
-  try {
-    const response = await fetch("/api/me");
-    return whoAmISchema.parse(await response.json());
-  } catch {
-    return { role: "nobody" };
-  }
+  const result = await callAPI("GET", "/me", whoAmISchema);
+  return result.ok ? result.data : { role: "nobody" };
 }
 
-export function signIn(password: string): Promise<APIFailure | null> {
+export function signIn(password: string): Promise<APIResult<void>> {
   const request: SignInRequest = { password, client: "browser" };
-  return post("/sign-in", request);
+  return callAPI("POST", "/sign-in", nothing, request);
+}
+
+export function signOut(): Promise<APIResult<void>> {
+  return callAPI("POST", "/sign-out", nothing);
+}
+
+/** Signs this browser in as the guest of an invite. The secret comes from the invite's link. */
+export function openInvite(secret: string): Promise<APIResult<void>> {
+  return callAPI("POST", "/invites/open", nothing, { secret });
+}
+
+export async function listInvites(): Promise<APIResult<InviteSummary[]>> {
+  const result = await callAPI("GET", "/invites", inviteListSchema);
+  return result.ok ? { ok: true, data: result.data.invites } : result;
+}
+
+/** Makes an invite and gives its link, which can't be had again. */
+export async function createInvite(request: NewInviteRequest): Promise<APIResult<string>> {
+  const result = await callAPI("POST", "/invites", createdInviteSchema, request);
+  return result.ok ? { ok: true, data: result.data.link } : result;
+}
+
+export function revokeInvite(id: string): Promise<APIResult<void>> {
+  return callAPI("DELETE", `/invites/${id}`, nothing);
 }

@@ -2,7 +2,9 @@
   import { signIn, type APIFailure } from "../lib/api";
   import Button from "../lib/components/Button.svelte";
   import PageLayout from "../lib/components/PageLayout.svelte";
+  import SignOutButton from "../lib/components/SignOutButton.svelte";
   import TextField from "../lib/components/TextField.svelte";
+  import { whoAmIAtLoad } from "../lib/whoAmI";
 
   let password = $state("");
   let error = $state<string | null>(null);
@@ -16,21 +18,28 @@
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     isSending = true;
-    const failure = await signIn(password);
-    if (failure) {
-      error = MESSAGES[failure] ?? "Sign-in failed. Try again.";
-      isSending = false;
-    } else {
+    const result = await signIn(password);
+    if (result.ok) {
       location.assign("/");
+    } else {
+      error = MESSAGES[result.failure] ?? "Sign-in failed. Try again.";
+      isSending = false;
     }
   }
 </script>
 
 <PageLayout title="Sign in">
-  <form onsubmit={submit}>
-    <TextField label="Password" type="password" autocomplete="current-password" required bind:value={password} {error} />
-    <Button type="submit" disabled={isSending}>Sign in</Button>
-  </form>
+  {#await whoAmIAtLoad then { role }}
+    {#if role === "owner"}
+      <p>You are signed in.</p>
+      <div><SignOutButton /></div>
+    {:else}
+      <form onsubmit={submit}>
+        <TextField label="Password" type="password" autocomplete="current-password" required bind:value={password} {error} />
+        <Button type="submit" disabled={isSending}>Sign in</Button>
+      </form>
+    {/if}
+  {/await}
 </PageLayout>
 
 <style>

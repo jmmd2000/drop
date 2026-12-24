@@ -1,5 +1,17 @@
 /** Everything a client needs to send and receive files. */
-export { apiErrorSchema, tokenResponseSchema, whoAmISchema, type APIErrorCode, type SignInRequest, type WhoAmI } from "./format/api";
+export {
+  apiErrorSchema,
+  createdInviteSchema,
+  inviteListSchema,
+  tokenResponseSchema,
+  whoAmISchema,
+  type APIErrorCode,
+  type InviteState,
+  type InviteSummary,
+  type NewInviteRequest,
+  type SignInRequest,
+  type WhoAmI,
+} from "./format/api";
 export { parseCode, type ParsedCode } from "./format/code";
 export { DropError, type DropErrorCode } from "./format/errors";
 export { CHUNK_BYTES } from "./format/frames";

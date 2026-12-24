@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { whoAmIAtLoad } from "../whoAmI";
 
   interface Props {
     /** The page's heading, which is also in the browser's tab. */
@@ -18,6 +19,12 @@
   <header>
     <a class="home" href="/">Drop</a>
     <nav>
+      {#await whoAmIAtLoad then { role }}
+        {#if role === "owner"}
+          <a href="/invites">Invites</a>
+        {/if}
+        <a href="/sign-in">{role === "owner" ? "Sign out" : "Sign in"}</a>
+      {/await}
       <a href="/about">About</a>
     </nav>
   </header>
@@ -39,6 +46,11 @@
     justify-content: space-between;
     align-items: center;
     padding-block-end: var(--space-large);
+  }
+
+  nav {
+    display: flex;
+    gap: var(--space-medium);
   }
 
   .home {

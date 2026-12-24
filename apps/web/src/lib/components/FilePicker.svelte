@@ -2,10 +2,12 @@
   import { checkPickedFiles, readDroppedFiles, type PickedFiles } from "../transfer/pickedFiles";
 
   interface Props {
+    /** The most that the files can hold together. */
+    maxBytes?: number;
     onpick: (files: File[]) => void;
   }
 
-  const { onpick }: Props = $props();
+  const { maxBytes = Infinity, onpick }: Props = $props();
 
   let problem = $state("");
   let isDraggedOver = $state(false);
@@ -20,7 +22,7 @@
 
   function pick(event: Event & { currentTarget: HTMLInputElement }): void {
     const files = Array.from(event.currentTarget.files ?? []);
-    if (files.length > 0) handle(checkPickedFiles(files));
+    if (files.length > 0) handle(checkPickedFiles(files, maxBytes));
     // The same files can then be picked again, after a problem with them is fixed.
     event.currentTarget.value = "";
   }
@@ -36,7 +38,7 @@
     if (!event.dataTransfer?.types.includes("Files")) return;
     event.preventDefault();
     isDraggedOver = false;
-    handle(readDroppedFiles(event.dataTransfer));
+    handle(readDroppedFiles(event.dataTransfer, maxBytes));
   }
 </script>
 

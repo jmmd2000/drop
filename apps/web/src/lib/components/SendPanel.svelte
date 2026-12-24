@@ -8,8 +8,24 @@
   import ProgressBar from "./ProgressBar.svelte";
   import QRCode from "./QRCode.svelte";
 
+  interface Props {
+    /** The most that one send can hold. */
+    maxBytes?: number;
+    /** Why nothing new can be sent, if it can't. A send that is running still shows. */
+    blockedReason?: string;
+    /** Called when a send is over, whichever way it went. */
+    onend?: () => void;
+  }
+
+  const { maxBytes, blockedReason, onend }: Props = $props();
+
   let transfer = $state.raw<SendTransfer | null>(null);
   const stage = $derived(transfer?.stage ?? null);
+  const isOver = $derived(stage?.name === "finished" || stage?.name === "failed");
+
+  $effect(() => {
+    if (isOver) onend?.();
+  });
 
   const STATUS: Record<SendStage["name"], string> = {
     connecting: "Connecting",
@@ -37,14 +53,18 @@
 
     <FileList files={transfer.files} hashes={transfer.hashes} />
 
-    {#if stage.name === "finished" || stage.name === "failed"}
+    {#if isOver}
       <Button onclick={() => (transfer = null)}>Send another</Button>
     {:else}
       <Button onclick={() => transfer?.cancel()}>Cancel</Button>
     {/if}
   {:else}
     <h2>Send</h2>
-    <FilePicker onpick={files => (transfer = new SendTransfer(files))} />
+    {#if blockedReason}
+      <p>{blockedReason}</p>
+    {:else}
+      <FilePicker {maxBytes} onpick={files => (transfer = new SendTransfer(files))} />
+    {/if}
   {/if}
 </section>
 

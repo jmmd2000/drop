@@ -4,6 +4,7 @@ const PAGES = [
   { address: "/", heading: "Drop" },
   { address: "/about", heading: "About" },
   { address: "/sign-in", heading: "Sign in" },
+  { address: "/invites", heading: "Invites" },
   { address: "/no-such-page", heading: "Page not found" },
 ];
 

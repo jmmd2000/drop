@@ -1,6 +1,6 @@
 <script lang="ts">
   import { totalSize } from "@drop/protocol/client";
-  import { takeCodeFromAddress } from "../codeLink";
+  import { takeSecretFromAddress } from "../addressSecret";
   import { canStoreFiles, hasSpaceFor } from "../storage/privateStorage";
   import { clearTabStorage, prepareTabStorage } from "../storage/tabStorage";
   import { describeCodeProblem } from "../transfer/codeProblems";
@@ -12,7 +12,7 @@
   import SaveButton from "./SaveButton.svelte";
   import TextField from "./TextField.svelte";
 
-  let code = $state(takeCodeFromAddress() ?? "");
+  let code = $state(takeSecretFromAddress() ?? "");
   let problem = $state<string | null>(null);
   let transfer = $state.raw<ReceiveTransfer | null>(null);
   const stage = $derived(transfer?.stage ?? null);
@@ -22,7 +22,7 @@
 
   /** Opening a second link in the same tab changes only the part after the #, so the page doesn't load again. */
   function fillCodeFromLink(): void {
-    const linkedCode = takeCodeFromAddress();
+    const linkedCode = takeSecretFromAddress();
     if (linkedCode && !transfer) {
       code = linkedCode;
       problem = null;

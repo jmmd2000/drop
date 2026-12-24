@@ -1,22 +1,103 @@
+import { FileOpener } from "../crypto/fileChunks";
+import { DropError } from "../format/errors";
 import type { OfferedFile } from "../format/peerMessages";
+import { totalSize, type FileSink, type SinkFactory, type TransferEvent } from "./files";
 import { meetAsReceiver } from "./meeting";
+import type { PeerChannel } from "./peerChannel";
+import { ProgressMeter } from "./progressMeter";
 import type { Transport } from "./transport";
+
+/** How often the receiver tells the sender what it has written. */
+const ACKNOWLEDGE_EVERY_CHUNKS = 8;
 
 export interface ReceiveOptions {
   transport: Transport;
   code: string;
-  /** Shows the offer to the person, and resolves with whether they want it. */
-  decide: (files: OfferedFile[]) => Promise<boolean>;
+  /** Shows the offer to the person. Resolves with where to put the files, or null to decline them. */
+  decide: (files: OfferedFile[]) => Promise<SinkFactory | null>;
+  onEvent: (event: TransferEvent) => void;
 }
 
-/** Meets the sender and answers its offer. Resolves with whether the files were accepted. Always closes the transport. */
-export async function receiveFiles({ transport, code, decide }: ReceiveOptions): Promise<boolean> {
+/** Receives the files after they are accepted. */
+class FileReceiver {
+  private readonly channel: PeerChannel;
+  private readonly onEvent: (event: TransferEvent) => void;
+  private readonly progressMeter: ProgressMeter;
+  private writtenChunks = 0;
+  private unacknowledgedChunks = 0;
+  private unacknowledgedBytes = 0;
+
+  constructor(channel: PeerChannel, files: OfferedFile[], onEvent: (event: TransferEvent) => void) {
+    this.channel = channel;
+    this.onEvent = onEvent;
+    this.progressMeter = new ProgressMeter(totalSize(files));
+  }
+
+  /** Receives one file into its sink. The sink keeps the file only if every check passes. */
+  async receiveFile(file: OfferedFile, fileNumber: number, sink: FileSink): Promise<void> {
+    try {
+      const hash = await this.receiveContent(file, fileNumber, sink);
+      await sink.finish();
+      await this.channel.send({ type: "fileReceived", fileNumber, hash });
+      this.onEvent({ type: "fileFinished", fileNumber, hash });
+    } catch (error) {
+      // The first error is the one that says what went wrong.
+      await sink.discard().catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /** Answers the sender's last message. */
+  async finish(): Promise<void> {
+    await this.channel.expect("done");
+    await this.channel.send({ type: "done" });
+  }
+
+  private async receiveContent(file: OfferedFile, fileNumber: number, sink: FileSink): Promise<string> {
+    const opener = new FileOpener(this.channel.dataKey, fileNumber, file.size);
+    while (!opener.isComplete) {
+      const chunk = await opener.open(await this.channel.receiveChunk());
+      await sink.write(chunk);
+      await this.countWritten(chunk.length, opener.isComplete);
+    }
+
+    const hash = opener.finish();
+    const sent = await this.channel.expect("fileSent");
+    if (sent.fileNumber !== fileNumber || sent.hash !== hash) throw new DropError("corrupt", "The file doesn't match the sender's hash");
+    return hash;
+  }
+
+  private async countWritten(bytes: number, isLastChunk: boolean): Promise<void> {
+    this.writtenChunks += 1;
+    this.unacknowledgedChunks += 1;
+    this.unacknowledgedBytes += bytes;
+    if (!isLastChunk && this.unacknowledgedChunks < ACKNOWLEDGE_EVERY_CHUNKS) return;
+
+    await this.channel.send({ type: "acknowledge", chunks: this.writtenChunks });
+    this.onEvent({ type: "progress", ...this.progressMeter.add(this.unacknowledgedBytes) });
+    this.unacknowledgedChunks = 0;
+    this.unacknowledgedBytes = 0;
+  }
+}
+
+/** Meets the sender, answers its offer and receives the files. Resolves with false if they were declined. Always closes the transport. */
+export async function receiveFiles({ transport, code, decide, onEvent }: ReceiveOptions): Promise<boolean> {
   try {
     const channel = await meetAsReceiver(transport, code);
     const { files } = await channel.expect("offer");
-    const isAccepted = await decide(files);
-    await channel.send({ type: isAccepted ? "accept" : "decline" });
-    return isAccepted;
+    const createSink = await decide(files);
+    if (!createSink) {
+      await channel.send({ type: "decline" });
+      return false;
+    }
+    await channel.send({ type: "accept" });
+
+    const receiver = new FileReceiver(channel, files, onEvent);
+    for (const [fileNumber, file] of files.entries()) {
+      await receiver.receiveFile(file, fileNumber, await createSink(file, fileNumber));
+    }
+    await receiver.finish();
+    return true;
   } finally {
     transport.close();
   }

@@ -1,0 +1,31 @@
+import type { OfferedFile } from "../format/peerMessages";
+import type { Progress } from "./progressMeter";
+
+/** A file to send. */
+export interface FileSource extends OfferedFile {
+  /** Reads the file from the start, in pieces of any size. */
+  read(): AsyncIterable<Uint8Array>;
+}
+
+/** Where one received file goes. */
+export interface FileSink {
+  /** Resolves once the chunk is written. */
+  write(chunk: Uint8Array<ArrayBuffer>): Promise<void>;
+  /** Keeps the file. The session calls this only after the file has passed its checks. */
+  finish(): Promise<void>;
+  /** Removes whatever was written. */
+  discard(): Promise<void>;
+}
+
+/** Makes the place for one offered file. The session asks for one file at a time, in order. */
+export type SinkFactory = (file: OfferedFile, fileNumber: number) => Promise<FileSink>;
+
+export type TransferEvent =
+  /** Progress over every file. Both sides count what the receiver has written. */
+  | ({ type: "progress" } & Progress)
+  /** Both sides have the same file. The hash is its SHA-256 as hex. */
+  | { type: "fileFinished"; fileNumber: number; hash: string };
+
+export function totalSize(files: OfferedFile[]): number {
+  return files.reduce((total, file) => total + file.size, 0);
+}

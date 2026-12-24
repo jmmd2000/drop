@@ -1,51 +1,156 @@
+import { equalBytes } from "@noble/curves/utils.js";
 import { describe, expect, test } from "vitest";
+import { FileSealer } from "../crypto/fileChunks";
+import { CHUNK_BYTES } from "../format/frames";
 import type { OfferedFile } from "../format/peerMessages";
+import { createMemorySinks, createMemorySource } from "../testing/memoryFiles";
 import { createTransportPair } from "../testing/memoryTransports";
-import { receiveFiles } from "./receiving";
+import type { FileSource, TransferEvent } from "./files";
+import { meetAsReceiver, meetAsSender } from "./meeting";
+import type { PeerChannel } from "./peerChannel";
+import { receiveFiles, type ReceiveOptions } from "./receiving";
 import { sendFiles } from "./sending";
+import { SEND_WINDOW_CHUNKS } from "./sendWindow";
+import type { Transport } from "./transport";
 
 const CODE = "75-rib-security";
-const files: OfferedFile[] = [
-  { name: "photo.jpg", size: 1234, type: "image/jpeg" },
-  { name: "notes.txt", size: 0, type: "text/plain" },
-];
+const ignoreEvents = () => undefined;
+const file = createMemorySource("photo.jpg", 1234);
+
+function runBothSides(files: FileSource[], decide: ReceiveOptions["decide"]) {
+  const [senderSide, receiverSide] = createTransportPair();
+  const senderEvents: TransferEvent[] = [];
+  const receiverEvents: TransferEvent[] = [];
+  return {
+    senderEvents,
+    receiverEvents,
+    sending: sendFiles({ transport: senderSide, code: CODE, files, onEvent: event => senderEvents.push(event) }),
+    receiving: receiveFiles({ transport: receiverSide, code: CODE, decide, onEvent: event => receiverEvents.push(event) }),
+  };
+}
 
 describe("an offer", () => {
-  test("reaches the receiver, and the sender hears that it was accepted", async () => {
-    const [senderSide, receiverSide] = createTransportPair();
+  test("shows the receiver each file's name, size and type", async () => {
     let offered: OfferedFile[] = [];
-    const sending = sendFiles({ transport: senderSide, code: CODE, files });
-    const receiving = receiveFiles({
-      transport: receiverSide,
-      code: CODE,
-      decide: async offer => {
-        offered = offer;
-        return true;
-      },
+    const { sending, receiving } = runBothSides([file], async files => {
+      offered = files;
+      return createMemorySinks().createSink;
     });
-    await expect(receiving).resolves.toBe(true);
-    await expect(sending).resolves.toBeUndefined();
-    expect(offered).toEqual(files);
+    await Promise.all([sending, receiving]);
+    expect(offered).toEqual([{ name: "photo.jpg", size: 1234, type: "application/octet-stream" }]);
   });
 
   test("that is declined ends the sender with that reason", async () => {
-    const [senderSide, receiverSide] = createTransportPair();
-    const sending = sendFiles({ transport: senderSide, code: CODE, files });
-    const receiving = receiveFiles({ transport: receiverSide, code: CODE, decide: async () => false });
+    const { sending, receiving } = runBothSides([file], async () => null);
     await expect(sending).rejects.toMatchObject({ code: "declined" });
     await expect(receiving).resolves.toBe(false);
   });
 
   test("with a bad name never leaves the sender", async () => {
     const [senderSide] = createTransportPair();
-    const sending = sendFiles({ transport: senderSide, code: CODE, files: [{ name: "a‮b", size: 1, type: "" }] });
+    const files = [createMemorySource("a‮b", 1)];
+    const sending = sendFiles({ transport: senderSide, code: CODE, files, onEvent: ignoreEvents });
     await expect(sending).rejects.toMatchObject({ code: "badOffer", message: expect.stringContaining("characters") });
+  });
+});
+
+describe("a transfer", () => {
+  const files = [createMemorySource("big.bin", CHUNK_BYTES * 300 + 17), createMemorySource("empty.txt", 0), createMemorySource("exact.bin", CHUNK_BYTES * 2), createMemorySource("small.txt", 5)];
+  const totalBytes = files.reduce((total, { size }) => total + size, 0);
+
+  test("delivers every file whole, including an empty one and an exact number of chunks", async () => {
+    const { stored, createSink } = createMemorySinks();
+    const { sending, receiving } = runBothSides(files, async () => createSink);
+    await expect(Promise.all([sending, receiving])).resolves.toEqual([undefined, true]);
+
+    expect(stored.map(({ name, state }) => ({ name, state }))).toEqual(files.map(({ name }) => ({ name, state: "finished" })));
+    for (const [fileNumber, source] of files.entries()) {
+      expect(equalBytes(stored[fileNumber]?.content ?? new Uint8Array(), source.content)).toBe(true);
+    }
+  });
+
+  test("reports the same hashes and the full progress on both sides", async () => {
+    const { sending, receiving, senderEvents, receiverEvents } = runBothSides(files, async () => createMemorySinks().createSink);
+    await Promise.all([sending, receiving]);
+
+    const finishedFiles = (events: TransferEvent[]) => events.filter(event => event.type === "fileFinished");
+    expect(finishedFiles(senderEvents)).toHaveLength(files.length);
+    expect(finishedFiles(senderEvents)).toEqual(finishedFiles(receiverEvents));
+    for (const events of [senderEvents, receiverEvents]) {
+      const lastProgress = events.findLast(event => event.type === "progress");
+      expect(lastProgress).toMatchObject({ doneBytes: totalBytes, totalBytes });
+    }
+  });
+
+  test("waits when the receiver has 128 chunks that it hasn't written", async () => {
+    const [senderSide, receiverSide] = createTransportPair();
+    let sentFrames = 0;
+    const countingSide: Transport = {
+      ...senderSide,
+      send: frame => {
+        if (frame[0] === 2) sentFrames += 1;
+        return senderSide.send(frame);
+      },
+    };
+    let startWriting: () => void = () => undefined;
+    const canWrite = new Promise<void>(resolve => (startWriting = resolve));
+
+    const sending = sendFiles({ transport: countingSide, code: CODE, files, onEvent: ignoreEvents });
+    const receiving = receiveFiles({ transport: receiverSide, code: CODE, decide: async () => createMemorySinks(() => canWrite).createSink, onEvent: ignoreEvents });
+    await expect.poll(() => sentFrames).toBe(SEND_WINDOW_CHUNKS);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(sentFrames).toBe(SEND_WINDOW_CHUNKS);
+
+    startWriting();
+    await expect(Promise.all([sending, receiving])).resolves.toEqual([undefined, true]);
+  });
+});
+
+describe("a peer that doesn't follow the rules", () => {
+  /** Meets a real receiver, and gets as far as sending files. */
+  async function startAsSender(offered: OfferedFile[]) {
+    const [attackerSide, receiverSide] = createTransportPair();
+    const { stored, createSink } = createMemorySinks();
+    const receiving = receiveFiles({ transport: receiverSide, code: CODE, decide: async () => createSink, onEvent: ignoreEvents });
+    const channel = await meetAsSender(attackerSide, CODE);
+    await channel.send({ type: "offer", files: offered });
+    await channel.expect("accept");
+    return { channel, receiving, stored };
+  }
+
+  async function sendContent(channel: PeerChannel, content: Uint8Array<ArrayBuffer>): Promise<void> {
+    await channel.sendChunk(await new FileSealer(channel.dataKey, 0, content.length).seal(content));
+  }
+
+  test("a file whose hash doesn't match is removed", async () => {
+    const { channel, receiving, stored } = await startAsSender([{ name: "a", size: 3, type: "" }]);
+    await sendContent(channel, Uint8Array.of(1, 2, 3));
+    await channel.send({ type: "fileSent", fileNumber: 0, hash: "0".repeat(64) });
+    await expect(receiving).rejects.toMatchObject({ code: "corrupt" });
+    expect(stored[0]?.state).toBe("discarded");
+  });
+
+  test("a sender that stops part way through a file leaves nothing behind", async () => {
+    const { channel, receiving, stored } = await startAsSender([{ name: "a", size: CHUNK_BYTES * 2, type: "" }]);
+    await channel.send({ type: "done" });
+    await expect(receiving).rejects.toMatchObject({ code: "corrupt" });
+    expect(stored[0]?.state).toBe("discarded");
+  });
+
+  test("a receiver that confirms a different file ends the sender", async () => {
+    const [senderSide, attackerSide] = createTransportPair();
+    const sending = sendFiles({ transport: senderSide, code: CODE, files: [file], onEvent: ignoreEvents });
+    const channel = await meetAsReceiver(attackerSide, CODE);
+    await channel.expect("offer");
+    await channel.send({ type: "accept" });
+    await channel.send({ type: "fileReceived", fileNumber: 0, hash: "0".repeat(64) });
+    await expect(sending).rejects.toMatchObject({ code: "corrupt" });
   });
 });
 
 test("a side whose peer leaves hears that the connection was lost", async () => {
   const [senderSide, receiverSide] = createTransportPair();
-  const sending = sendFiles({ transport: senderSide, code: CODE, files });
+  const sending = sendFiles({ transport: senderSide, code: CODE, files: [file], onEvent: ignoreEvents });
   receiverSide.close();
   await expect(sending).rejects.toMatchObject({ code: "connectionLost" });
 });

@@ -12,6 +12,8 @@ const MESSAGES: Record<DropErrorCode, string> = {
   notFound: "Nobody is waiting with that code. It may have run out or been used.",
   protocolError: "The server and this tool don't understand each other.",
   serverUnreachable: "The server can't be reached. Check its address and your connection.",
+  transferIdle: "Nothing moved for too long, so the server ended the transfer.",
+  transferTooLong: "The transfer took too long, so the server ended it.",
   upgradeRequired: "This tool and the server have different versions. Update the older one.",
   wrongCode: "That is the wrong code. It can't be tried again, so start again with a new one.",
 };

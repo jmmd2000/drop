@@ -1,8 +1,10 @@
+import type { Socket } from "node:net";
 import { clientMessageSchema, clientVersionSchema, PROTOCOL_VERSION, type ClientMessage, type ServerErrorCode } from "@drop/protocol/server";
 import type { RawData, WebSocket } from "ws";
 import type { Config } from "../config";
 import { logEvent } from "../logger";
 import { refuseClient, sendToClient, type Client } from "./client";
+import { Heartbeat } from "./heartbeat";
 import { RelaySession, type SessionEnd } from "./session";
 import { WaitingRooms } from "./waitingRooms";
 
@@ -28,10 +30,12 @@ export class RelayHub {
   private readonly clients = new Set<Client>();
   private readonly sessions = new Set<RelaySession>();
   private readonly waitingRooms: WaitingRooms;
+  private readonly heartbeatTimer: NodeJS.Timeout;
 
   constructor(config: Config) {
     this.config = config;
     this.waitingRooms = new WaitingRooms(config.MAX_WAITING_CODES, config.CODE_LIFETIME_SECONDS * 1000, room => this.refuse(room.owner, "expired"));
+    this.heartbeatTimer = setInterval(() => this.dropSilentClients(), config.HEARTBEAT_SECONDS * 1000);
   }
 
   /** How many bytes the server holds because clients haven't taken them yet. */
@@ -47,9 +51,10 @@ export class RelayHub {
     return { connections: this.clients.size, waiting: this.waitingRooms.count, transfers: this.sessions.size };
   }
 
-  addConnection(socket: WebSocket): void {
+  /** Takes a new client. The TCP socket is the one under the WebSocket. */
+  addConnection(socket: WebSocket, tcpSocket: Socket): void {
     const firstMessageTimer = setTimeout(() => this.refuse(client, "protocolError"), this.config.FIRST_MESSAGE_SECONDS * 1000);
-    const client: Client = { socket, phase: { name: "connected", firstMessageTimer } };
+    const client: Client = { socket, heartbeat: new Heartbeat(socket, tcpSocket), phase: { name: "connected", firstMessageTimer } };
     this.clients.add(client);
 
     socket.on("message", (data, isBinary) => this.handleMessage(client, data, isBinary));
@@ -59,8 +64,15 @@ export class RelayHub {
 
   /** Cuts off every client. */
   stop(): void {
+    clearInterval(this.heartbeatTimer);
     for (const client of this.clients) {
       client.socket.terminate();
+    }
+  }
+
+  private dropSilentClients(): void {
+    for (const client of this.clients) {
+      if (!client.heartbeat.beat()) client.socket.terminate();
     }
   }
 
@@ -136,7 +148,8 @@ export class RelayHub {
 
     this.leavePhase(room.owner);
     this.leavePhase(client);
-    const session = new RelaySession(room.owner, client);
+    const times = { idleMs: this.config.TRANSFER_IDLE_SECONDS * 1000, maxMs: this.config.TRANSFER_MAX_SECONDS * 1000 };
+    const session = new RelaySession(room.owner, client, times, (timedOut, code) => this.endSession(timedOut, { reason: "stopped", code }));
     this.sessions.add(session);
     for (const side of [room.owner, client]) {
       side.phase = { name: "paired", session };

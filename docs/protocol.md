@@ -38,6 +38,10 @@ The server answers with these:
 | `notFound`        | Nobody is waiting on that room number                  |
 | `expired`         | Nobody joined within 10 minutes                        |
 | `busy`            | Every room number or every transfer slot is taken      |
+| `transferIdle`    | Nothing moved between the two sides for 15 minutes     |
+| `transferTooLong` | The transfer took more than 12 hours                   |
+
+The server sends a WebSocket ping every 25 seconds, and drops a client that has sent nothing at all since the last one. It ends a transfer when nothing has moved for 15 minutes, and after 12 hours in any case.
 
 After `paired`, the server passes each binary message to the other side without reading it. A text message, or a binary message over 64,030 bytes, ends the connection. When one side falls behind, the server stops reading from the other until it catches up.
 

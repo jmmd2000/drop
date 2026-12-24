@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { PROTOCOL_VERSION, serverMessageSchema, type ServerMessage } from "@drop/protocol/server";
-import { WebSocket } from "ws";
+import { WebSocket, type ClientOptions } from "ws";
 import type { RunningApp } from "../app";
 
 /** A raw connection to a real server, for tests that need to send things a proper client never would. */
@@ -20,8 +20,9 @@ export class TestClient {
     });
   }
 
-  static async connect(app: RunningApp): Promise<TestClient> {
-    const client = new TestClient(new WebSocket(`ws://localhost:${app.port}/ws`));
+  /** Connects to a running app, or to anything in front of it that has a port. */
+  static async connect({ port }: { port: number }, options: ClientOptions = {}): Promise<TestClient> {
+    const client = new TestClient(new WebSocket(`ws://localhost:${port}/ws`, options));
     await once(client.socket, "open");
     return client;
   }

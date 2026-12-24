@@ -1,6 +1,10 @@
 import { HIGHEST_ROOM } from "@drop/protocol/server";
 import { z } from "zod";
 
+/** Node's timers can't wait for longer than about 24 days. */
+const MAX_SECONDS = 24 * 86_400;
+const secondsSchema = z.coerce.number().positive().max(MAX_SECONDS);
+
 /** Every setting, by its environment variable. `.env.example` lists the same ones. */
 export const configSchema = z.object({
   /** The address people open. Only pages from this address can connect to the relay. */
@@ -14,9 +18,15 @@ export const configSchema = z.object({
   MAX_TRANSFERS: z.coerce.number().int().positive().default(16),
 
   /** How long a code waits for someone to join. */
-  CODE_LIFETIME_SECONDS: z.coerce.number().positive().default(600),
+  CODE_LIFETIME_SECONDS: secondsSchema.default(600),
   /** How long a client gets to say what it wants after it connects. */
-  FIRST_MESSAGE_SECONDS: z.coerce.number().positive().default(10),
+  FIRST_MESSAGE_SECONDS: secondsSchema.default(10),
+  /** How often the server checks that each client is still there. */
+  HEARTBEAT_SECONDS: secondsSchema.default(25),
+  /** How long a transfer can go with nothing moving. */
+  TRANSFER_IDLE_SECONDS: secondsSchema.default(900),
+  /** How long a transfer can take in all. */
+  TRANSFER_MAX_SECONDS: secondsSchema.default(43_200),
 });
 
 export type Config = z.infer<typeof configSchema>;

@@ -1,5 +1,5 @@
 import { upgradeWebSocket, type HttpBindings } from "@hono/node-server";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { WebSocket } from "ws";
 import { version } from "../../../package.json";
@@ -29,11 +29,11 @@ export function createHTTPApp(config: Config, hub: RelayHub): Hono<{ Bindings: H
       if (origin !== undefined && origin !== config.PUBLIC_ORIGIN) return context.text("Forbidden", 403);
       await next();
     },
-    upgradeWebSocket(() => ({
+    upgradeWebSocket((context: Context<{ Bindings: HttpBindings }>) => ({
       onOpen: (_event, connection) => {
         // The hub takes the ws socket itself, because the wrapper can't pause, ping or cut off a socket.
         const socket = connection.raw as WebSocket;
-        hub.addConnection(socket);
+        hub.addConnection(socket, context.env.incoming.socket);
       },
     }))
   );

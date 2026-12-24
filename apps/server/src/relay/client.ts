@@ -1,5 +1,6 @@
 import type { ServerErrorCode, ServerMessage } from "@drop/protocol/server";
 import type { WebSocket } from "ws";
+import type { Heartbeat } from "./heartbeat";
 import type { RelaySession } from "./session";
 import type { WaitingRoom } from "./waitingRooms";
 
@@ -8,6 +9,7 @@ export type ClientPhase = { name: "connected"; firstMessageTimer: NodeJS.Timeout
 
 export interface Client {
   socket: WebSocket;
+  heartbeat: Heartbeat;
   phase: ClientPhase;
 }
 

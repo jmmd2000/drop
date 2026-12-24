@@ -13,8 +13,8 @@ const ACKNOWLEDGE_EVERY_CHUNKS = 8;
 export interface ReceiveOptions {
   transport: Transport;
   code: string;
-  /** Shows the offer to the person. Resolves with where to put the files, or null to decline them. */
-  decide: (files: OfferedFile[]) => Promise<SinkFactory | null>;
+  /** Shows the offer to the person. Resolves with where to put the files, or null to decline them. The signal aborts when there is nothing left to decide. */
+  decide: (files: OfferedFile[], signal: AbortSignal) => Promise<SinkFactory | null>;
   onEvent: (event: TransferEvent) => void;
 }
 
@@ -86,7 +86,7 @@ export async function receiveFiles({ transport, code, decide, onEvent }: Receive
     const channel = await meetAsReceiver(transport, code);
     onEvent({ type: "connected" });
     const { files } = await channel.expect("offer");
-    const createSink = await decide(files);
+    const createSink = await channel.waitFor(decide(files, channel.endSignal));
     if (!createSink) {
       await channel.send({ type: "decline" });
       return false;

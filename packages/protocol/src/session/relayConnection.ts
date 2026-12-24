@@ -73,7 +73,7 @@ export class RelayConnection implements Transport {
     if (typeof data !== "string") {
       this.frames.push(new Uint8Array(data));
       // Nothing reads a queue that is over its limit, so the socket would only waste bandwidth.
-      if (this.frames.hasFailed) this.close();
+      if (this.frames.failure) this.close();
       return;
     }
 

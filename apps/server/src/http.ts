@@ -1,50 +1,54 @@
 import type { DatabaseSync } from "node:sqlite";
-import { upgradeWebSocket, type HttpBindings } from "@hono/node-server";
+import { upgradeWebSocket } from "@hono/node-server";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { WebSocket } from "ws";
 import { version } from "../../../package.json";
+import type { OwnerAccess } from "./access/ownerAccess";
+import { createAccessRoutes } from "./access/routes";
 import type { Config } from "./config";
-import { limitKeyFor, readClientAddress } from "./limits/clientAddress";
+import { errorResponse, requireClientAddress, type HTTPEnvironment } from "./httpEnvironment";
 import type { RelayHub } from "./relay/hub";
 
 const MAX_API_BODY_BYTES = 16 * 1024;
 
-interface AppEnvironment {
-  Bindings: HttpBindings;
-  Variables: {
-    /** What limits count this client by. */
-    limitKey: string;
-  };
+export interface HTTPServices {
+  config: Config;
+  hub: RelayHub;
+  database: DatabaseSync;
+  ownerAccess: OwnerAccess;
 }
 
-/** Finds out who is connecting. A request that should have come through the proxy and didn't is refused. */
-function requireClientAddress(config: Config): MiddlewareHandler<AppEnvironment> {
+/** Lets a request change something only when it says that it comes from the site itself. A browser won't let another site say so. */
+function requireOwnOrigin(config: Config): MiddlewareHandler<HTTPEnvironment> {
   return async (context, next) => {
-    const address = readClientAddress(context.req.header("x-forwarded-for"), context.env.incoming.socket.remoteAddress, config.TRUSTED_PROXIES);
-    if (!address) return context.text("Bad Request", 400);
-    context.set("limitKey", limitKeyFor(address));
+    const canChangeNothing = context.req.method === "GET" || context.req.method === "HEAD";
+    if (!canChangeNothing && context.req.header("origin") !== config.PUBLIC_ORIGIN) return errorResponse(context, 403, "otherSite");
     await next();
   };
 }
 
-/** Refuses pages from other sites. A browser always sends its page's origin, and the command line sends none. */
-function refuseOtherOrigins(config: Config): MiddlewareHandler<AppEnvironment> {
+/** Refuses sockets from pages on other sites. A browser always sends its page's origin, and the command line sends none. */
+function refuseOtherOrigins(config: Config): MiddlewareHandler<HTTPEnvironment> {
   return async (context, next) => {
     const origin = context.req.header("origin");
-    if (origin !== undefined && origin !== config.PUBLIC_ORIGIN) return context.text("Forbidden", 403);
+    if (origin !== undefined && origin !== config.PUBLIC_ORIGIN) return errorResponse(context, 403, "otherSite");
     await next();
   };
 }
 
-/** The routes. The relay's own rules are in the hub. */
-export function createHTTPApp(config: Config, hub: RelayHub, database: DatabaseSync): Hono<AppEnvironment> {
-  const app = new Hono<AppEnvironment>();
+const preventCaching: MiddlewareHandler = async (context, next) => {
+  await next();
+  context.header("Cache-Control", "no-store");
+};
 
-  app.use("/api/*", bodyLimit({ maxSize: MAX_API_BODY_BYTES, onError: context => context.json({ error: "tooLarge" }, 413) }));
+/** The routes. The relay's own rules are in the hub. */
+export function createHTTPApp({ config, hub, database, ownerAccess }: HTTPServices): Hono<HTTPEnvironment> {
+  const app = new Hono<HTTPEnvironment>();
+
+  app.use("/api/*", preventCaching, bodyLimit({ maxSize: MAX_API_BODY_BYTES, onError: context => errorResponse(context, 413, "tooLarge") }), requireOwnOrigin(config));
 
   app.get("/api/health", context => {
-    context.header("Cache-Control", "no-store");
     try {
       database.prepare("SELECT 1").get();
     } catch {
@@ -53,13 +57,14 @@ export function createHTTPApp(config: Config, hub: RelayHub, database: DatabaseS
     return context.json({ status: "ok", version });
   });
 
-  app.all("/api/*", context => context.json({ error: "notFound" }, 404));
+  app.route("/api", createAccessRoutes(config, ownerAccess));
+  app.all("/api/*", context => errorResponse(context, 404, "notFound"));
 
   app.get(
     "/ws",
     refuseOtherOrigins(config),
     requireClientAddress(config),
-    upgradeWebSocket((context: Context<AppEnvironment>) => ({
+    upgradeWebSocket((context: Context<HTTPEnvironment>) => ({
       onOpen: (_event, connection) => {
         // The hub takes the ws socket itself, because the wrapper can't pause, ping or cut off a socket.
         const socket = connection.raw as WebSocket;

@@ -93,7 +93,7 @@ test("a client that joins and says nothing is dropped, and frees the transfer sl
   });
   await expect(sending).rejects.toMatchObject({ code: "stalled" });
   await expect.poll(() => silent?.isClosed).toBe(true);
-  expect(app.hub.counts).toEqual({ connections: 0, waiting: 0, transfers: 0 });
+  await expect.poll(() => app.hub.counts).toEqual({ connections: 0, waiting: 0, transfers: 0 });
 });
 
 describe("files that go wrong", () => {

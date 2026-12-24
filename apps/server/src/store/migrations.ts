@@ -9,4 +9,8 @@ export const MIGRATIONS: string[] = [
     day TEXT PRIMARY KEY,
     bytes INTEGER NOT NULL
   ) STRICT`,
+  `CREATE TABLE settings (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  ) STRICT`,
 ];

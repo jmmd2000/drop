@@ -1,6 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { chunkLength, countChunks } from "../format/chunks";
+import { DropError } from "../format/errors";
 import { AES_GCM_TAG_BYTES, encodeChunkFrame, encodeChunkPosition, type ChunkFrame, type ChunkPosition } from "../format/frames";
 
 const CHUNK_AAD_LABEL = utf8ToBytes("drop/1/chunk");
@@ -31,7 +32,7 @@ class ChunkSequence {
 
   /** The next chunk's place and size. It moves on at once, so no place is ever given out twice. */
   takeNext(): { position: ChunkPosition; length: number } {
-    if (this.isComplete) throw new Error("The file has more chunks than its size allows");
+    if (this.isComplete) throw new DropError("corrupt", "The file has more chunks than its size allows");
     const chunkNumber = this.nextChunkNumber;
     this.nextChunkNumber += 1;
     return {
@@ -45,7 +46,7 @@ class ChunkSequence {
   }
 
   finish(): string {
-    if (!this.isComplete) throw new Error("The file has fewer chunks than its size needs");
+    if (!this.isComplete) throw new DropError("corrupt", "The file has fewer chunks than its size needs");
     return bytesToHex(this.hash.digest());
   }
 }
@@ -98,15 +99,15 @@ export class FileOpener {
   async open(frame: ChunkFrame): Promise<Uint8Array<ArrayBuffer>> {
     const { position, length } = this.sequence.takeNext();
     const { fileNumber, chunkNumber, isLast } = frame.position;
-    if (fileNumber !== position.fileNumber || chunkNumber !== position.chunkNumber) throw new Error("A chunk arrived out of order");
-    if (isLast !== position.isLast) throw new Error("A chunk is wrongly marked as the last, or isn't marked when it should be");
-    if (frame.ciphertext.length !== length + AES_GCM_TAG_BYTES) throw new Error("A chunk is the wrong size");
+    if (fileNumber !== position.fileNumber || chunkNumber !== position.chunkNumber) throw new DropError("corrupt", "A chunk arrived out of order");
+    if (isLast !== position.isLast) throw new DropError("corrupt", "A chunk is wrongly marked as the last, or isn't marked when it should be");
+    if (frame.ciphertext.length !== length + AES_GCM_TAG_BYTES) throw new DropError("corrupt", "A chunk is the wrong size");
 
     let plaintext: ArrayBuffer;
     try {
       plaintext = await crypto.subtle.decrypt(chunkEncryption(position), this.key, frame.ciphertext);
     } catch (error) {
-      throw new Error("A chunk failed its check", { cause: error });
+      throw new DropError("corrupt", "A chunk failed its check", { cause: error });
     }
     const chunk = new Uint8Array(plaintext);
     this.sequence.addToHash(chunk);

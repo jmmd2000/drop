@@ -45,8 +45,9 @@ A room number can be joined once. The server removes it at the first join, so ea
 
 ## Key exchange
 
-The two sides turn the code into a shared key with SPAKE2 ([RFC 9382](https://www.rfc-editor.org/rfc/rfc9382)), on P-256 with SHA-256, HKDF and HMAC, and the RFC's own M and N points. The sender is A and the receiver is B.
+The two sides turn the code into a shared key with SPAKE2 ([RFC 9382](https://www.rfc-editor.org/rfc/rfc9382)), on P-256 with SHA-256, HKDF and HMAC, and the RFC's own M and N points. The sender of the files is A and the receiver is B, whichever of them claimed the code.
 
+- `idA` is `drop/1/sender`, `idB` is `drop/1/receiver`, and `aad` is `drop/1`.
 - `w = HKDF-SHA256(ikm = the code in normal form i.e. "75-rib-security", salt = "drop/1/w", info = "", length = 40) % ORDER`
 - A picks a new random secret `x` and sends `pA = x·P + w·M`. B picks `y` and sends `pB = y·P + w·N`.
 - Points are sent uncompressed: 65 bytes, starting with `04`. A side refuses a peer value in any other form, a point that is not on the curve, and a value that leaves nothing once the mask comes off.
@@ -54,7 +55,7 @@ The two sides turn the code into a shared key with SPAKE2 ([RFC 9382](https://ww
 - The first 16 bytes of the transcript's SHA-256 are the key, `Ke`. The last 16 are `Ka`.
 - `KcA || KcB = HKDF-SHA256(ikm = Ka, salt = "", info = "ConfirmationKeys" || aad, length = 32)`. Each side's confirmation is `HMAC-SHA256(Kc, transcript)`.
 
-The order is: A sends `pA`, B sends `pB`, B sends its confirmation, A checks it and sends its own, then B checks that. Confirmations are compared in constant time. One that doesn't match means the codes differ.
+The order is: A sends `pA`, B sends `pB`, B sends its confirmation, A checks it and sends its own, then B checks that. Confirmations are compared in constant time. One that doesn't match means the codes differ. When A finds that, it sends a `wrongCode` frame in place of its confirmation, so that both sides know.
 
 The four test vectors in RFC 9382 check every step except the first, they give `w` directly.
 
@@ -78,10 +79,13 @@ Only one side ever encrypts with each key, so a counter used as the nonce can ne
 
 Every binary message between the two sides is a frame. Its first byte is the frame type, and each type has a fixed layout. Numbers in frames are big-endian. Types are numbered in the order they are added.
 
-| Type | Name    | Body                                                                                                                                                 |
-| ---- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | control | 8-byte counter, then the encrypted JSON and its 16-byte tag                                                                                          |
-| 2    | chunk   | 4-byte file number, 8-byte chunk number, 1 byte that is 1 for the file's last chunk and 0 for any other, then the encrypted data and its 16-byte tag |
+| Type | Name         | Body                                                                                                                                                 |
+| ---- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | control      | 8-byte counter, then the encrypted JSON and its 16-byte tag                                                                                          |
+| 2    | chunk        | 4-byte file number, 8-byte chunk number, 1 byte that is 1 for the file's last chunk and 0 for any other, then the encrypted data and its 16-byte tag |
+| 3    | publicValue  | `pA` or `pB`, 65 bytes                                                                                                                               |
+| 4    | confirmation | 32 bytes                                                                                                                                             |
+| 5    | wrongCode    | Nothing                                                                                                                                              |
 
 A frame of an unknown type, or of the wrong size, is refused.
 
@@ -94,6 +98,20 @@ A control message is JSON of at most 64,000 bytes, so a whole control frame is a
 - The AAD is `drop/1/control`.
 
 Each direction counts its own messages from 0. The receiver accepts only the next counter, so a repeated, missing or reordered message fails. A message that fails its tag check, isn't JSON, or isn't a message the receiver expects also fails. Any failure ends the session.
+
+The messages, in the order they are used:
+
+| Message        | From     | Fields  | Meaning                                                                                  |
+| -------------- | -------- | ------- | ---------------------------------------------------------------------------------------- |
+| `capabilities` | Both     | `paths` | The paths this side can use. `relay` is the only one so far                              |
+| `path`         | Sender   | `path`  | The path the sender picked, from the ones both sides have                                |
+| `offer`        | Sender   | `files` | 1 to 50 files, each with a `name`, a `size` in bytes and a MIME `type` that can be empty |
+| `accept`       | Receiver |         | The receiver wants the files                                                             |
+| `decline`      | Receiver |         | The receiver doesn't want them, and the session ends                                     |
+
+A side ignores a path or a field it doesn't know, so a later version can add a path and still work with this one.
+
+A file name is 1 to 255 bytes of UTF-8. It can't have control characters or direction overrides (U+202A to U+202E and U+2066 to U+2069). Both sides check this. The receiver must still treat a name as hostile before it creates a file, because it can hold a path.
 
 ## File chunks
 

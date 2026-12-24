@@ -1,5 +1,16 @@
 import { describe, expect, test } from "vitest";
-import { AES_GCM_TAG_BYTES, CHUNK_BYTES, decodeFrame, encodeChunkFrame, encodeControlFrame, MAX_CONTROL_JSON_BYTES, MAX_FRAME_BYTES } from "./frames";
+import {
+  AES_GCM_TAG_BYTES,
+  CHUNK_BYTES,
+  decodeFrame,
+  encodeChunkFrame,
+  encodeControlFrame,
+  MAX_CONTROL_JSON_BYTES,
+  MAX_FRAME_BYTES,
+  encodeConfirmationFrame,
+  encodePublicValueFrame,
+  encodeWrongCodeFrame,
+} from "./frames";
 
 describe("control frames", () => {
   const ciphertext = new Uint8Array(AES_GCM_TAG_BYTES + 3).fill(7);
@@ -17,7 +28,7 @@ describe("control frames", () => {
 
   test("accept the largest allowed message and refuse one byte more", () => {
     const largest = new Uint8Array(MAX_CONTROL_JSON_BYTES + AES_GCM_TAG_BYTES);
-    expect(decodeFrame(encodeControlFrame(0, largest)).ciphertext.length).toBe(largest.length);
+    expect(decodeFrame(encodeControlFrame(0, largest))).toEqual({ type: "control", counter: 0, ciphertext: largest });
     const tooLarge = new Uint8Array(largest.length + 1);
     expect(() => decodeFrame(encodeControlFrame(0, tooLarge))).toThrow(/too big/);
   });
@@ -50,7 +61,7 @@ describe("chunk frames", () => {
     const fullFrame = encodeChunkFrame(position, new Uint8Array(CHUNK_BYTES + AES_GCM_TAG_BYTES));
     expect(fullFrame.length).toBe(64_030);
     expect(MAX_FRAME_BYTES).toBe(64_030);
-    expect(decodeFrame(fullFrame).ciphertext.length).toBe(CHUNK_BYTES + AES_GCM_TAG_BYTES);
+    expect(decodeFrame(fullFrame).type).toBe("chunk");
     expect(() => decodeFrame(encodeChunkFrame(position, new Uint8Array(CHUNK_BYTES + AES_GCM_TAG_BYTES + 1)))).toThrow(/too big/);
   });
 
@@ -62,5 +73,21 @@ describe("chunk frames", () => {
     const frame = encodeChunkFrame(position, ciphertext);
     frame[13] = 2;
     expect(() => decodeFrame(frame)).toThrow(/not 0 or 1/);
+  });
+});
+
+describe("handshake frames", () => {
+  test("decode back to the same content", () => {
+    const value = new Uint8Array(65).fill(4);
+    const mac = new Uint8Array(32).fill(9);
+    expect(decodeFrame(encodePublicValueFrame(value))).toEqual({ type: "publicValue", value });
+    expect(decodeFrame(encodeConfirmationFrame(mac))).toEqual({ type: "confirmation", mac });
+    expect(decodeFrame(encodeWrongCodeFrame())).toEqual({ type: "wrongCode" });
+  });
+
+  test("refuse a body of any other size", () => {
+    expect(() => decodeFrame(encodePublicValueFrame(new Uint8Array(33)))).toThrow(/wrong size/);
+    expect(() => decodeFrame(encodeConfirmationFrame(new Uint8Array(31)))).toThrow(/wrong size/);
+    expect(() => decodeFrame(Uint8Array.of(5, 0))).toThrow(/wrong size/);
   });
 });

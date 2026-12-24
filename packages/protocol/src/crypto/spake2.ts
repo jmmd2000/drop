@@ -5,6 +5,7 @@ import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { parseCode } from "../format/code";
+import { DropError } from "../format/errors";
 
 type Point = typeof p256.Point.BASE;
 
@@ -66,12 +67,12 @@ export function computePublicValue(role: Spake2Role, scalar: bigint, w: bigint):
 
 function parsePeerValue(bytes: Uint8Array): Point {
   if (bytes.length !== 65 || bytes[0] !== 0x04) {
-    throw new Error("The peer's value is not an uncompressed point");
+    throw new DropError("corrupt", "The peer's value is not an uncompressed point");
   }
   try {
     return p256.Point.fromBytes(bytes);
   } catch (error) {
-    throw new Error("The peer's value is not on the curve", { cause: error });
+    throw new DropError("corrupt", "The peer's value is not on the curve", { cause: error });
   }
 }
 
@@ -86,7 +87,7 @@ function lengthPrefixed(bytes: Uint8Array): Uint8Array {
 export function completeExchange(role: Spake2Role, scalar: bigint, w: bigint, peerValue: Uint8Array, identities: Spake2Identities, aad: Uint8Array): Spake2Result {
   const peerPoint = parsePeerValue(peerValue);
   const unblinded = peerPoint.subtract(blindingPoint(otherRole(role)).multiply(w));
-  if (unblinded.is0()) throw new Error("The peer's value cancels out to nothing");
+  if (unblinded.is0()) throw new DropError("corrupt", "The peer's value cancels out to nothing");
   const sharedPoint = unblinded.multiply(scalar);
 
   const ownValue = computePublicValue(role, scalar, w);

@@ -76,3 +76,11 @@ Files are numbered from 0 in the order they are offered, and each file's chunks 
 The receiver knows each file's size before it starts, so it knows how many chunks to expect and the size of each. It accepts only the next chunk of the current file. A chunk that is moved, swapped, repeated, changed or missing fails, and so does one with the wrong size or the wrong last-chunk byte. Any failure ends the session.
 
 Each side works out the SHA-256 of the unencrypted file as the chunks go past.
+
+## Test vectors
+
+`packages/protocol/src/crypto/fixtures/vectors.json` holds one worked example of every step above. A Python script works it out, and shares no code with the TypeScript, so the two must agree on every label and layout. The script also reproduces the first test vector in RFC 9382. To run it, with [uv](https://docs.astral.sh/uv/) installed:
+
+```sh
+uv run packages/protocol/scripts/generate_vectors.py
+```

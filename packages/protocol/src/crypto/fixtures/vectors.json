@@ -1,0 +1,59 @@
+{
+  "code": "75-rib-security",
+  "w": "d99e8c398775d46c3eced3bea6d1a458aad2da46fb15ca0a191642f39c1d8c3c",
+  "exchange": {
+    "x": "1f4c6b2e9d8a7053e1b2c3d4f5061728394a5b6c7d8e9fa0b1c2d3e4f5061728",
+    "y": "2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f70819",
+    "idA": "drop/1/sender",
+    "idB": "drop/1/receiver",
+    "aad": "drop/1",
+    "valueA": "04b47e16e7b1fc4b58e870873a99f0a267d8693327b8eeb60163c63ff8d84c1aa73fc6ccb4395cce47a2a591c6f51c8744ef5ba0b4e1e9d1f848802ce68050b3c5",
+    "valueB": "04c4b8b199fbcc12d80dbc9e63b4eca3c2ee68d552e21786b348586f481a7000bf91502fb55971d8c5b7aabab0de2e3c73540ff587b2bb00d82231f161957d7f28",
+    "ke": "8fd7684c25e0f50ccca80405fd5ee0f8",
+    "macA": "cf7af4c01e5959dc696db7a1aab0925629696946a8d91456649573b44041e384",
+    "macB": "525c8c4f3f8f8ec79c42ff4c0739370101a103bc730004fc825313755e51ac8a"
+  },
+  "sessionKeys": {
+    "controlFromSender": "05081767faeee43ccfcd6a0d286243cfec073da17babf843a47ee74bc88525cb",
+    "controlFromReceiver": "3428975290b4513ed9275401adf4782ca70bd4c051e1a43cac1637e423d85f0f",
+    "data": "eb8996a2f853cd091a83d26085cbecaab1be1929e88059044ae9dce2bff1f0d5"
+  },
+  "controlMessages": [
+    {
+      "json": "{\"type\":\"note\",\"text\":\"first\"}",
+      "frame": "01000000000000000060de1c93507b295cd2365280f203600256f86edb312295e62a86a2d7dd17eb18aa67d33058dbd21f42ffae355441"
+    },
+    {
+      "json": "{\"type\":\"note\",\"text\":\"héllo ✓\"}",
+      "frame": "0100000000000000017a5c88504b624a0af863bfe32db650efc70243fadbf268e0fa57502427a15d1bc182227169169feed5cde9eca35fcf4420e95b"
+    }
+  ],
+  "files": [
+    {
+      "fileNumber": 0,
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "frameHashes": [
+        "1d708edc8708e8a57d9f5a65099a1fb982f5d2c874cc8da30badcc70233e8c97"
+      ]
+    },
+    {
+      "fileNumber": 1,
+      "size": 5,
+      "sha256": "08bb5e5d6eaac1049ede0893d30ed022b1a4d9b5b48db414871f51c9cb35283d",
+      "frameHashes": [
+        "6d4fb93ede24eb942f749418bcdc9ddf308afc0db5117f8089910b4fbf763664"
+      ]
+    },
+    {
+      "fileNumber": 2,
+      "size": 128005,
+      "sha256": "4381743bf7df8d01f9f9e6798ca7ab873ed3197e9fde323fc4c7f6610b3e39ad",
+      "frameHashes": [
+        "087325fcd4a5f3e3d8db1bbb64d294eaa88f2292c8b480c339cbf5f76ba04cbc",
+        "bbb9824a7bcff73bdb5759b3927fa5bb8b567823145aa1105c87082109de5bbc",
+        "cd593bbf46699879feb13aa94d7ef7d9c511a108f0e367c962ce3f6d8519c8a2"
+      ]
+    }
+  ]
+}

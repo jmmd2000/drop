@@ -100,3 +100,44 @@ test("the health check still answers without a forwarded address", async () => {
   const response = await fetch(`http://localhost:${app.port}/api/health`);
   expect(response.status).toBe(200);
 });
+
+describe("a transfer", () => {
+  const message = Buffer.alloc(50_000);
+
+  async function connectPair(settings: Record<string, string>): Promise<{ sender: TestClient; receiver: TestClient }> {
+    await start({ TRUSTED_PROXIES: "0", ...settings });
+    return TestClient.connectPair(app);
+  }
+
+  test.each(["MAX_BYTES_PER_SECOND_PER_TRANSFER", "MAX_BYTES_PER_SECOND"])("keeps to %s, and the server still holds only a little", async setting => {
+    const { sender, receiver } = await connectPair({ [setting]: "2000000" });
+    const startedAt = performance.now();
+    let mostWaitingBytes = 0;
+    for (let index = 0; index < 60; index++) {
+      sender.socket.send(message);
+    }
+    await expect
+      .poll(
+        () => {
+          mostWaitingBytes = Math.max(mostWaitingBytes, app.hub.waitingBytes);
+          return receiver.binaryMessages.length;
+        },
+        { timeout: 5000, interval: 10 }
+      )
+      .toBe(60);
+    // 3 MB at 2 MB a second takes 1.5 seconds, less the quarter of a second that can go at once.
+    expect(performance.now() - startedAt).toBeGreaterThan(1000);
+    expect(mostWaitingBytes).toBeLessThan(1_000_000);
+  });
+
+  test("over its byte limit ends for both sides, and never passes on more than the limit", async () => {
+    const { sender, receiver } = await connectPair({ MAX_BYTES_PER_TRANSFER: "120000" });
+    for (let index = 0; index < 3; index++) {
+      sender.socket.send(message);
+    }
+    await expect.poll(() => sender.isClosed && receiver.isClosed).toBe(true);
+    expect(receiver.binaryMessages).toHaveLength(2);
+    expect(sender.messages.at(-1)).toEqual({ type: "error", code: "transferTooBig" });
+    expect(receiver.messages.at(-1)).toEqual({ type: "error", code: "transferTooBig" });
+  });
+});

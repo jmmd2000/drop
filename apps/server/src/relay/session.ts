@@ -1,4 +1,5 @@
 import type { ServerErrorCode, ServerMessage } from "@drop/protocol/server";
+import type { SpeedLimit } from "../limits/speedLimit";
 import { closeClient, type Client } from "./client";
 import { Pipe } from "./pipe";
 
@@ -11,11 +12,15 @@ export type SessionEnd =
   /** The server stopped it, and both sides are told why. */
   | { reason: "stopped"; code: ServerErrorCode };
 
-export interface SessionTimes {
+export interface SessionLimits {
   /** How long the session can go with nothing moving. */
   idleMs: number;
   /** How long it can last in all. */
   maxMs: number;
+  /** How much can pass through it in all, both ways. */
+  maxBytes: number;
+  /** The speed limits it has to keep to, its own and any that it shares. */
+  speedLimits: SpeedLimit[];
 }
 
 /** Two paired clients, and a pipe each way between them. */
@@ -26,15 +31,20 @@ export class RelaySession {
   private readonly fromSecond: Pipe;
   private readonly idleTimer: NodeJS.Timeout;
   private readonly maxTimer: NodeJS.Timeout;
+  private readonly maxBytes: number;
+  private readonly onLimit: (session: RelaySession, code: ServerErrorCode) => void;
+  private forwardedBytes = 0;
 
-  /** Calls `onTimeUp` when the session has run out of time. The caller then ends it. */
-  constructor(first: Client, second: Client, times: SessionTimes, onTimeUp: (session: RelaySession, code: ServerErrorCode) => void) {
+  /** Calls `onLimit` when the session has reached a limit. The caller then ends it. */
+  constructor(first: Client, second: Client, limits: SessionLimits, onLimit: (session: RelaySession, code: ServerErrorCode) => void) {
     this.first = first;
     this.second = second;
-    this.fromFirst = new Pipe(first.socket, second.socket);
-    this.fromSecond = new Pipe(second.socket, first.socket);
-    this.idleTimer = setTimeout(() => onTimeUp(this, "transferIdle"), times.idleMs);
-    this.maxTimer = setTimeout(() => onTimeUp(this, "transferTooLong"), times.maxMs);
+    this.fromFirst = new Pipe(first.socket, second.socket, limits.speedLimits);
+    this.fromSecond = new Pipe(second.socket, first.socket, limits.speedLimits);
+    this.idleTimer = setTimeout(() => onLimit(this, "transferIdle"), limits.idleMs);
+    this.maxTimer = setTimeout(() => onLimit(this, "transferTooLong"), limits.maxMs);
+    this.maxBytes = limits.maxBytes;
+    this.onLimit = onLimit;
   }
 
   /** How many bytes the server holds for both sides. */
@@ -42,8 +52,13 @@ export class RelaySession {
     return this.fromFirst.waitingBytes + this.fromSecond.waitingBytes;
   }
 
-  /** Passes a binary message on to the other side. */
+  /** Passes a binary message on to the other side, unless that would go over the session's byte limit. */
   forward(from: Client, message: Buffer): void {
+    if (this.forwardedBytes + message.length > this.maxBytes) {
+      this.onLimit(this, "transferTooBig");
+      return;
+    }
+    this.forwardedBytes += message.length;
     const pipe = from === this.first ? this.fromFirst : this.fromSecond;
     pipe.forward(message);
     this.idleTimer.refresh();

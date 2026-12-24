@@ -4,10 +4,11 @@ import type { RawData, WebSocket } from "ws";
 import type { Config } from "../config";
 import { ConnectionLimiter } from "../limits/connectionLimiter";
 import { RateLimiter } from "../limits/rateLimiter";
+import { SpeedLimit } from "../limits/speedLimit";
 import { logEvent } from "../logger";
 import { refuseClient, sendToClient, type Client } from "./client";
 import { Heartbeat } from "./heartbeat";
-import { RelaySession, type SessionEnd } from "./session";
+import { RelaySession, type SessionEnd, type SessionLimits } from "./session";
 import { WaitingRooms } from "./waitingRooms";
 
 type ReadResult = { ok: true; message: ClientMessage } | { ok: false; code: ServerErrorCode };
@@ -37,6 +38,7 @@ export class RelayHub {
   private readonly claimLimiter: RateLimiter;
   private readonly joinLimiter: RateLimiter;
   private readonly totalJoinLimiter: RateLimiter;
+  private readonly totalSpeedLimit: SpeedLimit;
 
   constructor(config: Config) {
     this.config = config;
@@ -45,6 +47,7 @@ export class RelayHub {
     this.claimLimiter = new RateLimiter(config.CLAIMS_PER_MINUTE_PER_ADDRESS);
     this.joinLimiter = new RateLimiter(config.JOINS_PER_MINUTE_PER_ADDRESS);
     this.totalJoinLimiter = new RateLimiter(config.JOINS_PER_MINUTE);
+    this.totalSpeedLimit = new SpeedLimit(config.MAX_BYTES_PER_SECOND);
     this.heartbeatTimer = setInterval(() => this.dropSilentClients(), config.HEARTBEAT_SECONDS * 1000);
   }
 
@@ -186,14 +189,22 @@ export class RelayHub {
 
     this.leavePhase(room.owner);
     this.leavePhase(client);
-    const times = { idleMs: this.config.TRANSFER_IDLE_SECONDS * 1000, maxMs: this.config.TRANSFER_MAX_SECONDS * 1000 };
-    const session = new RelaySession(room.owner, client, times, (timedOut, code) => this.endSession(timedOut, { reason: "stopped", code }));
+    const session = new RelaySession(room.owner, client, this.createSessionLimits(), (limited, code) => this.endSession(limited, { reason: "stopped", code }));
     this.sessions.add(session);
     for (const side of [room.owner, client]) {
       side.phase = { name: "paired", session };
       sendToClient(side, { type: "paired" });
     }
     logEvent("transferStarted", { transfers: this.sessions.size });
+  }
+
+  private createSessionLimits(): SessionLimits {
+    return {
+      idleMs: this.config.TRANSFER_IDLE_SECONDS * 1000,
+      maxMs: this.config.TRANSFER_MAX_SECONDS * 1000,
+      maxBytes: this.config.MAX_BYTES_PER_TRANSFER,
+      speedLimits: [new SpeedLimit(this.config.MAX_BYTES_PER_SECOND_PER_TRANSFER), this.totalSpeedLimit],
+    };
   }
 
   private refuse(client: Client, code: ServerErrorCode): void {

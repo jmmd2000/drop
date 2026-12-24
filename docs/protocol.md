@@ -41,10 +41,11 @@ The server answers with these:
 | `rateLimited`     | Too many connections, claims or joins, from this address or from everyone |
 | `transferIdle`    | Nothing moved between the two sides for 15 minutes                        |
 | `transferTooLong` | The transfer took more than 12 hours                                      |
+| `transferTooBig`  | The transfer moved more bytes than the server allows                      |
 
 The server sends a WebSocket ping every 25 seconds, and drops a client that has sent nothing at all since the last one. It ends a transfer when nothing has moved for 15 minutes, and after 12 hours in any case.
 
-After `paired`, the server passes each binary message to the other side without reading it. A text message, or a binary message over 64,030 bytes, ends the connection. When one side falls behind, the server stops reading from the other until it catches up.
+After `paired`, the server passes each binary message to the other side without reading it. A text message, or a binary message over 64,030 bytes, ends the connection. When one side falls behind, or a speed limit is reached, the server stops reading from the other side for a while.
 
 A room number can be joined once. The server removes it at the first join, so each code gives an attacker one guess. A join that is refused as `busy` or `rateLimited` doesn't use the room number up.
 

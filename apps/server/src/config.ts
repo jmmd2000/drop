@@ -5,6 +5,10 @@ import { z } from "zod";
 const MAX_SECONDS = 24 * 86_400;
 const secondsSchema = z.coerce.number().positive().max(MAX_SECONDS);
 
+const MIB = 1024 ** 2;
+const GIB = 1024 ** 3;
+const bytesSchema = z.coerce.number().int().positive();
+
 /** Every setting, by its environment variable. `.env.example` lists the same ones. */
 export const configSchema = z.object({
   /** The address people open. Only pages from this address can connect to the relay. */
@@ -28,6 +32,12 @@ export const configSchema = z.object({
   MAX_WAITING_CODES: z.coerce.number().int().positive().max(HIGHEST_ROOM).default(200),
   /** How many transfers can run at once. */
   MAX_TRANSFERS: z.coerce.number().int().positive().default(16),
+
+  /** How fast one transfer can go, and all of them together. */
+  MAX_BYTES_PER_SECOND_PER_TRANSFER: bytesSchema.default(40 * MIB),
+  MAX_BYTES_PER_SECOND: bytesSchema.default(80 * MIB),
+  /** How much one transfer can move. This is 20 GiB of files, and room for what goes around them. */
+  MAX_BYTES_PER_TRANSFER: bytesSchema.default(21 * GIB),
 
   /** How long a code waits for someone to join. */
   CODE_LIFETIME_SECONDS: secondsSchema.default(600),

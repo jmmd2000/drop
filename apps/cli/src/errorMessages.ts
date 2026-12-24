@@ -18,6 +18,7 @@ const MESSAGES: Record<DropErrorCode, string> = {
   serverUnreachable: "The server can't be reached. Check its address and your connection.",
   stalled: "The other side stopped answering. Start again with a new code.",
   transferIdle: "Nothing moved for too long, so the server ended the transfer.",
+  transferTooBig: "That is more than the server moves in one transfer, so it ended it.",
   transferTooLong: "The transfer took too long, so the server ended it.",
   upgradeRequired: "This tool and the server have different versions. Update the older one.",
   wrongCode: "That is the wrong code. It can't be tried again, so start again with a new one.",

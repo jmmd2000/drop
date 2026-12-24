@@ -31,6 +31,7 @@ export const serverErrorCodeSchema = z.enum([
   /** Nothing has moved between the two sides for too long. */
   "transferIdle",
   "transferTooLong",
+  "transferTooBig",
 ]);
 export type ServerErrorCode = z.infer<typeof serverErrorCodeSchema>;
 

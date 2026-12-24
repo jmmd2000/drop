@@ -1,7 +1,6 @@
 import type { Progress, TransferEvent } from "@drop/protocol/client";
-import type { Failure, MessageFromWorker, MessageToWorker } from "./messages";
-import { ScreenWakeLock } from "./screenWakeLock";
-import { startTransferWorker } from "./startTransferWorker";
+import type { Failure, MessageFromWorker } from "./messages";
+import { TransferRunner } from "./transferRunner";
 
 /** Where a send is. Each stage holds only what the page shows in it. */
 export type SendStage =
@@ -19,24 +18,16 @@ export class SendTransfer {
   stage = $state.raw<SendStage>({ name: "connecting" });
   /** The SHA-256 of each file that the receiver has confirmed, in the order of the files. */
   hashes = $state.raw<string[]>([]);
-  private readonly worker: Worker;
-  private readonly wakeLock = new ScreenWakeLock();
+  private readonly runner = new TransferRunner(message => this.handleMessage(message));
 
   constructor(files: File[]) {
     this.files = files;
-    this.worker = startTransferWorker();
-    this.worker.addEventListener("message", ({ data }: MessageEvent<MessageFromWorker>) => this.handleMessage(data));
-    this.worker.addEventListener("error", event => this.fail({ code: "protocolError", isFromPeer: false, message: event.message }));
-    this.post({ type: "send", siteURL: location.origin, files });
+    this.runner.post({ type: "send", siteURL: location.origin, files });
   }
 
   /** Cancels the transfer. The stage changes once the other side has been told. */
   cancel(): void {
-    this.post({ type: "cancel" });
-  }
-
-  private post(message: MessageToWorker): void {
-    this.worker.postMessage(message);
+    this.runner.post({ type: "cancel" });
   }
 
   private handleMessage(message: MessageFromWorker): void {
@@ -48,7 +39,7 @@ export class SendTransfer {
         this.end({ name: "finished" });
         return;
       case "failed":
-        this.fail(message.failure);
+        this.end({ name: "failed", failure: message.failure });
         return;
     }
   }
@@ -75,13 +66,8 @@ export class SendTransfer {
     }
   }
 
-  private fail(failure: Failure): void {
-    this.end({ name: "failed", failure });
-  }
-
   private end(stage: SendStage): void {
     this.stage = stage;
-    this.worker.terminate();
-    this.wakeLock.release();
+    this.runner.end();
   }
 }

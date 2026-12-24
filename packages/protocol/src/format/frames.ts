@@ -1,6 +1,7 @@
 /** The first byte of every binary frame. */
 export const FrameType = {
   control: 1,
+  chunk: 2,
 } as const;
 
 /**
@@ -12,7 +13,13 @@ export const MAX_CONTROL_JSON_BYTES = 64_000;
 /** AES-GCM adds this many bytes to every message it encrypts */
 export const AES_GCM_TAG_BYTES = 16;
 
+/** The most file data one chunk can hold. Every chunk of a file but the last is exactly this size. */
+export const CHUNK_BYTES = 64_000;
+
 const COUNTER_BYTES = 8;
+const FILE_NUMBER_BYTES = 4;
+const CHUNK_NUMBER_BYTES = 8;
+const CHUNK_POSITION_BYTES = FILE_NUMBER_BYTES + CHUNK_NUMBER_BYTES + 1;
 const MAX_CONTROL_CIPHERTEXT_BYTES = MAX_CONTROL_JSON_BYTES + AES_GCM_TAG_BYTES;
 
 export interface ControlFrame {
@@ -21,7 +28,22 @@ export interface ControlFrame {
   ciphertext: Uint8Array<ArrayBuffer>;
 }
 
-/**Builds a control frame containing the type byte, the counter as 8 BE bytes, then the encrypted message */
+/** Where a chunk belongs. Files and chunks are both counted from 0. */
+export interface ChunkPosition {
+  fileNumber: number;
+  chunkNumber: number;
+  isLast: boolean;
+}
+
+export interface ChunkFrame {
+  type: "chunk";
+  position: ChunkPosition;
+  ciphertext: Uint8Array<ArrayBuffer>;
+}
+
+export type Frame = ControlFrame | ChunkFrame;
+
+/** Builds a control frame containing the type byte, the counter as 8 BE bytes, then the encrypted message */
 export function encodeControlFrame(counter: number, ciphertext: Uint8Array): Uint8Array<ArrayBuffer> {
   const frame = new Uint8Array(1 + COUNTER_BYTES + ciphertext.length);
   frame[0] = FrameType.control;
@@ -30,17 +52,62 @@ export function encodeControlFrame(counter: number, ciphertext: Uint8Array): Uin
   return frame;
 }
 
-/**
- * Reads a frame from the peer. Everything in it is untrusted.
- * Throws for an unknown type or wrong sized frame.
- */
-export function decodeFrame(frame: Uint8Array<ArrayBuffer>): ControlFrame {
-  if (frame[0] !== FrameType.control) throw new Error(`Unknown frame type ${frame[0]}`);
+/** The file number as 4 BE bytes, the chunk number as 8 BE bytes, then 1 for the last chunk or 0 for any other. */
+export function encodeChunkPosition(position: ChunkPosition): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(CHUNK_POSITION_BYTES);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, position.fileNumber, false);
+  view.setBigUint64(FILE_NUMBER_BYTES, BigInt(position.chunkNumber), false);
+  view.setUint8(FILE_NUMBER_BYTES + CHUNK_NUMBER_BYTES, position.isLast ? 1 : 0);
+  return bytes;
+}
 
-  const body = frame.subarray(1);
+/** Builds a chunk frame containing the type byte, the chunk's position, then the encrypted file data */
+export function encodeChunkFrame(position: ChunkPosition, ciphertext: Uint8Array): Uint8Array<ArrayBuffer> {
+  const frame = new Uint8Array(1 + CHUNK_POSITION_BYTES + ciphertext.length);
+  frame[0] = FrameType.chunk;
+  frame.set(encodeChunkPosition(position), 1);
+  frame.set(ciphertext, 1 + CHUNK_POSITION_BYTES);
+  return frame;
+}
+
+function decodeControlBody(body: Uint8Array<ArrayBuffer>): ControlFrame {
   if (body.length < COUNTER_BYTES + AES_GCM_TAG_BYTES) throw new Error("The control frame is too short");
   if (body.length > COUNTER_BYTES + MAX_CONTROL_CIPHERTEXT_BYTES) throw new Error("The control frame is too big");
 
   const counter = Number(new DataView(body.buffer, body.byteOffset, body.byteLength).getBigUint64(0, false));
   return { type: "control", counter, ciphertext: body.subarray(COUNTER_BYTES) };
+}
+
+function decodeChunkBody(body: Uint8Array<ArrayBuffer>): ChunkFrame {
+  if (body.length < CHUNK_POSITION_BYTES + AES_GCM_TAG_BYTES) throw new Error("The chunk frame is too short");
+  if (body.length > CHUNK_POSITION_BYTES + CHUNK_BYTES + AES_GCM_TAG_BYTES) throw new Error("The chunk frame is too big");
+
+  const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
+  const lastByte = view.getUint8(FILE_NUMBER_BYTES + CHUNK_NUMBER_BYTES);
+  if (lastByte > 1) throw new Error("The chunk frame's last-chunk byte is not 0 or 1");
+
+  const position = {
+    fileNumber: view.getUint32(0, false),
+    chunkNumber: Number(view.getBigUint64(FILE_NUMBER_BYTES, false)),
+    isLast: lastByte === 1,
+  };
+  return { type: "chunk", position, ciphertext: body.subarray(CHUNK_POSITION_BYTES) };
+}
+
+/**
+ * Reads a frame from the peer. Everything in it is untrusted.
+ * Throws for an unknown type or wrong sized frame.
+ */
+export function decodeFrame(frame: Uint8Array<ArrayBuffer>): Frame {
+  const body = frame.subarray(1);
+  switch (frame[0]) {
+    case FrameType.control:
+      return decodeControlBody(body);
+    case FrameType.chunk:
+      return decodeChunkBody(body);
+    case undefined:
+    default:
+      throw new Error(`Unknown frame type ${frame[0]}`);
+  }
 }

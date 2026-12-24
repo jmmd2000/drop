@@ -1,10 +1,9 @@
 import { PROTOCOL_VERSION } from "@drop/protocol/server";
 import { afterEach, describe, expect, test } from "vitest";
-import type { RunningApp } from "../app";
-import { startTestApp } from "../testing/startTestApp";
+import { startTestApp, type TestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
 
-let app: RunningApp;
+let app: TestApp;
 
 async function start(settings: Record<string, string> = {}): Promise<void> {
   app = await startTestApp(settings);
@@ -95,7 +94,7 @@ describe("limits", () => {
     await start({ MAX_WAITING_CODES: "1" });
     await (await TestClient.connect(app)).claim();
     const refused = await TestClient.connect(app);
-    refused.sendJSON({ type: "claim", version: PROTOCOL_VERSION });
+    refused.sendClaim();
     await expectRefused(refused, "busy");
   });
 
@@ -137,7 +136,7 @@ describe("bad messages", () => {
     await start();
     const client = await TestClient.connect(app);
     await client.claim();
-    client.sendJSON({ type: "claim", version: PROTOCOL_VERSION });
+    client.sendClaim();
     await expectRefused(client, "protocolError");
     expect(app.hub.counts.waiting).toBe(0);
   });

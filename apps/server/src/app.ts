@@ -15,6 +15,7 @@ import { UsageStore } from "./store/usageStore";
 export interface RunningApp {
   port: number;
   hub: RelayHub;
+  ownerAccess: OwnerAccess;
   stop(): Promise<void>;
 }
 
@@ -23,7 +24,7 @@ export async function startApp(config: Config): Promise<RunningApp> {
   const database = openDatabase(config.DATABASE_PATH);
   const dailyBudget = new DailyBudget(config.MAX_BYTES_PER_DAY_PER_ADDRESS, config.MAX_BYTES_PER_DAY, new UsageStore(database));
   const ownerAccess = await OwnerAccess.create(config.OWNER_PASSWORD, new SettingsStore(database));
-  const hub = new RelayHub(config, dailyBudget);
+  const hub = new RelayHub(config, dailyBudget, ownerAccess);
   // Encrypted data doesn't compress, so compression would only cost time.
   const webSocketServer = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false });
   const server = serve({ fetch: createHTTPApp({ config, hub, database, ownerAccess }).fetch, port: config.PORT, websocket: { server: webSocketServer } });
@@ -32,6 +33,7 @@ export async function startApp(config: Config): Promise<RunningApp> {
   return {
     port: (server.address() as AddressInfo).port,
     hub,
+    ownerAccess,
     async stop() {
       hub.stop();
       dailyBudget.save();

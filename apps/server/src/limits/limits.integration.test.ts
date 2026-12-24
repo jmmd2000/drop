@@ -1,13 +1,11 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { PROTOCOL_VERSION } from "@drop/protocol/server";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import type { RunningApp } from "../app";
-import { startTestApp } from "../testing/startTestApp";
+import { startTestApp, type TestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
 
-let app: RunningApp;
+let app: TestApp;
 
 /** Starts behind a proxy, so each test client can have its own address. */
 async function start(settings: Record<string, string | undefined>): Promise<void> {
@@ -67,7 +65,7 @@ test("claims are limited for each address", async () => {
   await start({ CLAIMS_PER_MINUTE_PER_ADDRESS: "1" });
   await (await connectFrom("1.1.1.1")).claim();
   const refused = await connectFrom("1.1.1.1");
-  refused.sendJSON({ type: "claim", version: PROTOCOL_VERSION });
+  refused.sendClaim();
   await expect.poll(() => refused.messages).toEqual([{ type: "error", code: "rateLimited" }]);
   await expect((await connectFrom("2.2.2.2")).claim()).resolves.toMatch(/^\d+$/);
 });
@@ -180,7 +178,7 @@ describe("the daily limit", () => {
     await expect.poll(() => receiver.binaryMessages.length).toBe(1);
 
     const refused = await TestClient.connect(app);
-    refused.sendJSON({ type: "claim", version: PROTOCOL_VERSION });
+    refused.sendClaim();
     await expect.poll(() => refused.messages).toEqual([{ type: "error", code: "dailyLimitReached" }]);
   });
 });

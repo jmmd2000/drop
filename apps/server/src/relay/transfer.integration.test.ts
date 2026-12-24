@@ -1,11 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { DropError, receiveOverRelay, sendOverRelay, type FileSource, type SinkFactory } from "@drop/protocol/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import type { RunningApp } from "../app";
-import { startTestApp } from "../testing/startTestApp";
+import { startTestApp, type TestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
 
-let app: RunningApp;
+let app: TestApp;
 let siteURL: string;
 
 beforeEach(async () => {
@@ -30,7 +29,7 @@ function createSource(content: Buffer): FileSource {
 async function startSending(files: FileSource[], signal?: AbortSignal): Promise<{ code: string; sending: Promise<void> }> {
   let sending: Promise<void> = Promise.resolve();
   const code = await new Promise<string>((resolve, reject) => {
-    sending = sendOverRelay({ siteURL, files, signal, onEvent: event => event.type === "codeReady" && resolve(event.code) });
+    sending = sendOverRelay({ siteURL, token: app.ownerToken, files, signal, onEvent: event => event.type === "codeReady" && resolve(event.code) });
     sending.catch(reject);
   });
   return { code, sending };
@@ -80,6 +79,7 @@ test("a client that joins and says nothing is dropped, and frees the transfer sl
   let silent: TestClient | undefined;
   const sending = sendOverRelay({
     siteURL,
+    token: app.ownerToken,
     files: [createSource(randomBytes(10))],
     timeLimits: { meetingMs: 200, stallMs: 60_000 },
     onEvent: event => {
@@ -180,7 +180,7 @@ describe("cancelling", () => {
 
   test("while still connecting is not lost", async () => {
     const controller = new AbortController();
-    const sending = sendOverRelay({ siteURL, files: [createSource(randomBytes(10))], signal: controller.signal, onEvent: ignoreEvents });
+    const sending = sendOverRelay({ siteURL, token: app.ownerToken, files: [createSource(randomBytes(10))], signal: controller.signal, onEvent: ignoreEvents });
     controller.abort();
     await expect(sending).rejects.toMatchObject({ code: "cancelled" });
     await expect.poll(() => app.hub.counts).toEqual({ connections: 0, waiting: 0, transfers: 0 });

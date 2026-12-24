@@ -1,6 +1,7 @@
 import type { Socket } from "node:net";
 import { clientMessageSchema, clientVersionSchema, PROTOCOL_VERSION, type ClientMessage, type ServerErrorCode, type ServerMessage } from "@drop/protocol/server";
 import type { RawData, WebSocket } from "ws";
+import type { OwnerAccess } from "../access/ownerAccess";
 import type { Config } from "../config";
 import { ConnectionLimiter } from "../limits/connectionLimiter";
 import type { DailyBudget } from "../limits/dailyBudget";
@@ -40,6 +41,9 @@ function readClientMessage(data: RawData): ReadResult {
   return result.success ? { ok: true, message: result.data } : { ok: false, code: "protocolError" };
 }
 
+/** What the request that opened a socket says about the client. */
+export type ConnectionDetails = Pick<Client, "limitKey" | "ownerCookie">;
+
 /** Keeps track of every client, and pairs the ones that are let in. */
 export class RelayHub {
   private readonly config: Config;
@@ -52,11 +56,11 @@ export class RelayHub {
   private readonly totalSpeedLimit: SpeedLimit;
   private readonly dailyBudget: DailyBudget;
 
-  constructor(config: Config, dailyBudget: DailyBudget) {
+  constructor(config: Config, dailyBudget: DailyBudget, ownerAccess: OwnerAccess) {
     this.config = config;
     this.dailyBudget = dailyBudget;
     this.waitingRooms = new WaitingRooms(config.MAX_WAITING_CODES, config.CODE_LIFETIME_SECONDS * 1000, room => this.refuse(room.owner, "expired"));
-    this.admission = new Admission(config, this.waitingRooms, dailyBudget);
+    this.admission = new Admission(config, this.waitingRooms, dailyBudget, ownerAccess);
     this.connectionLimiter = new ConnectionLimiter(config.MAX_CONNECTIONS, config.MAX_CONNECTIONS_PER_ADDRESS);
     this.totalSpeedLimit = new SpeedLimit(config.MAX_BYTES_PER_SECOND);
     this.heartbeatTimer = setInterval(() => this.dropSilentClients(), config.HEARTBEAT_SECONDS * 1000);
@@ -76,7 +80,7 @@ export class RelayHub {
   }
 
   /** Takes a new client. The TCP socket is the one under the WebSocket. */
-  addConnection(socket: WebSocket, tcpSocket: Socket, limitKey: string): void {
+  addConnection(socket: WebSocket, tcpSocket: Socket, { limitKey, ownerCookie }: ConnectionDetails): void {
     socket.on("error", () => socket.terminate());
     if (!this.connectionLimiter.add(limitKey)) {
       this.turnAway(socket);
@@ -84,7 +88,7 @@ export class RelayHub {
     }
 
     const firstMessageTimer = setTimeout(() => this.refuse(client, "protocolError"), this.config.FIRST_MESSAGE_SECONDS * 1000);
-    const client: Client = { socket, limitKey, heartbeat: new Heartbeat(socket, tcpSocket), phase: { name: "connected", firstMessageTimer } };
+    const client: Client = { socket, limitKey, ownerCookie, heartbeat: new Heartbeat(socket, tcpSocket), phase: { name: "connected", firstMessageTimer } };
     this.clients.add(client);
 
     socket.on("message", (data, isBinary) => this.handleMessage(client, data, isBinary));
@@ -171,14 +175,14 @@ export class RelayHub {
       return;
     }
     if (result.message.type === "claim") {
-      this.claim(client);
+      this.claim(client, result.message.token);
     } else {
       this.join(client, result.message.roomNumber);
     }
   }
 
-  private claim(client: Client): void {
-    const refusal = this.admission.refuseClaim(client);
+  private claim(client: Client, token: string | undefined): void {
+    const refusal = this.admission.refuseClaim(client, token);
     if (refusal) {
       this.refuse(client, refusal);
       return;

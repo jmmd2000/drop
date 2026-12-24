@@ -1,4 +1,5 @@
 import type { ServerErrorCode } from "@drop/protocol/server";
+import type { OwnerAccess } from "../access/ownerAccess";
 import type { Config } from "../config";
 import type { DailyBudget } from "../limits/dailyBudget";
 import { ONE_MINUTE_MS, RateLimiter } from "../limits/rateLimiter";
@@ -11,14 +12,16 @@ export type JoinResult = { ok: true; room: WaitingRoom } | { ok: false; code: Se
 export class Admission {
   private readonly config: Config;
   private readonly waitingRooms: WaitingRooms;
+  private readonly ownerAccess: OwnerAccess;
   private readonly dailyBudget: DailyBudget;
   private readonly claimLimiter: RateLimiter;
   private readonly joinLimiter: RateLimiter;
   private readonly totalJoinLimiter: RateLimiter;
   private isStopping = false;
 
-  constructor(config: Config, waitingRooms: WaitingRooms, dailyBudget: DailyBudget) {
+  constructor(config: Config, waitingRooms: WaitingRooms, dailyBudget: DailyBudget, ownerAccess: OwnerAccess) {
     this.config = config;
+    this.ownerAccess = ownerAccess;
     this.waitingRooms = waitingRooms;
     this.dailyBudget = dailyBudget;
     this.claimLimiter = new RateLimiter(config.CLAIMS_PER_MINUTE_PER_ADDRESS, ONE_MINUTE_MS);
@@ -31,10 +34,11 @@ export class Admission {
     this.isStopping = true;
   }
 
-  /** Why this client can't have a code, or null when it can. */
-  refuseClaim(client: Client): ServerErrorCode | null {
+  /** Why this client can't have a code, or null when it can. The token is the one in its message, if there is one. */
+  refuseClaim(client: Client, token: string | undefined): ServerErrorCode | null {
     if (this.closedReason) return this.closedReason;
     if (!this.claimLimiter.allow(client.limitKey)) return "rateLimited";
+    if (!this.ownerAccess.isOwnerToken(token ?? client.ownerCookie)) return "signInRequired";
     if (!this.dailyBudget.hasRoom(client.limitKey)) return "dailyLimitReached";
     return null;
   }

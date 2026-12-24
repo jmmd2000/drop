@@ -19,8 +19,10 @@ A client sends one message, within 10 seconds of connecting:
 
 | Message | Fields                  | Meaning                                     |
 | ------- | ----------------------- | ------------------------------------------- |
-| `claim` | `version`               | Asks for a room number to share             |
+| `claim` | `version`, `token`      | Asks for a room number to share             |
 | `join`  | `version`, `roomNumber` | Joins the client waiting on the room number |
+
+Only a claim needs a sign-in, because no transfer starts without one. The command line puts its token in the `claim` message. A browser leaves `token` out, and the server uses the cookie from the request that opened the socket. It checks the cookie when the claim arrives, so a socket that was opened earlier can't outlive the sign-in.
 
 The server answers with these:
 
@@ -35,6 +37,7 @@ The server answers with these:
 | ------------------- | ------------------------------------------------------------------------------ |
 | `protocolError`     | A message the server doesn't accept, or none in time                           |
 | `upgradeRequired`   | The client's `version` is not the server's, which is 1                         |
+| `signInRequired`    | Only someone who is signed in can start a transfer                             |
 | `notFound`          | Nobody is waiting on that room number                                          |
 | `expired`           | Nobody joined within 10 minutes                                                |
 | `busy`              | Every room number or every transfer slot is taken                              |

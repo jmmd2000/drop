@@ -1,15 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { MAX_FRAME_BYTES } from "@drop/protocol/server";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import type { RunningApp } from "../app";
-import { startTestApp } from "../testing/startTestApp";
+import { startTestApp, type TestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
 import { HOLD_ABOVE_BYTES } from "./pipe";
 
 /** Far more than the system's own socket buffers can hide. */
 const FLOOD_MESSAGES = 1000;
 
-let app: RunningApp;
+let app: TestApp;
 let sender: TestClient;
 let receiver: TestClient;
 

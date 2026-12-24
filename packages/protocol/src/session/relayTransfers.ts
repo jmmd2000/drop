@@ -11,11 +11,13 @@ export interface RelaySendOptions extends Pick<SendOptions, "onEvent" | "signal"
   /** The site's address, such as https://drop.example.com. */
   siteURL: string;
   files: FileSource[];
+  /** Proves who is sending. A browser leaves it out, because its cookie does that. */
+  token?: string;
 }
 
 /** Makes a code to share, and resolves with it once someone has joined. */
-async function waitForReceiver(connection: RelayConnection, onEvent: SendOptions["onEvent"]): Promise<string> {
-  const { roomNumber, expiresInMs } = await connection.claim();
+async function waitForReceiver(connection: RelayConnection, token: string | undefined, onEvent: SendOptions["onEvent"]): Promise<string> {
+  const { roomNumber, expiresInMs } = await connection.claim(token);
   const code = createCode(roomNumber);
   onEvent({ type: "codeReady", code, expiresInMs });
   await connection.waitForPeer();
@@ -23,14 +25,14 @@ async function waitForReceiver(connection: RelayConnection, onEvent: SendOptions
 }
 
 /** Gets a code from the server, waits for someone to join, and sends them the files. */
-export async function sendOverRelay({ siteURL, files, onEvent, signal, timeLimits }: RelaySendOptions): Promise<void> {
+export async function sendOverRelay({ siteURL, files, token, onEvent, signal, timeLimits }: RelaySendOptions): Promise<void> {
   checkFilesCanBeOffered(files);
   const connection = await RelayConnection.connect(siteURL, signal);
   try {
     const code = await runCancellable(
       signal,
       () => connection.close(),
-      () => waitForReceiver(connection, onEvent)
+      () => waitForReceiver(connection, token, onEvent)
     );
     await sendFiles({ transport: connection, code, files, onEvent, signal, timeLimits });
   } finally {

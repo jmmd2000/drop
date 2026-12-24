@@ -2,10 +2,11 @@ import type { DatabaseSync } from "node:sqlite";
 import { upgradeWebSocket } from "@hono/node-server";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { getCookie } from "hono/cookie";
 import type { WebSocket } from "ws";
 import { version } from "../../../package.json";
 import type { OwnerAccess } from "./access/ownerAccess";
-import { createAccessRoutes } from "./access/routes";
+import { createAccessRoutes, OWNER_COOKIE } from "./access/routes";
 import type { Config } from "./config";
 import { errorResponse, requireClientAddress, type HTTPEnvironment } from "./httpEnvironment";
 import type { RelayHub } from "./relay/hub";
@@ -68,7 +69,7 @@ export function createHTTPApp({ config, hub, database, ownerAccess }: HTTPServic
       onOpen: (_event, connection) => {
         // The hub takes the ws socket itself, because the wrapper can't pause, ping or cut off a socket.
         const socket = connection.raw as WebSocket;
-        hub.addConnection(socket, context.env.incoming.socket, context.get("limitKey"));
+        hub.addConnection(socket, context.env.incoming.socket, { limitKey: context.get("limitKey"), ownerCookie: getCookie(context, OWNER_COOKIE) });
       },
     }))
   );

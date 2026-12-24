@@ -1,14 +1,14 @@
 import { once } from "node:events";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { WebSocket } from "ws";
-import { startApp, type RunningApp } from "./app";
-import { loadConfig } from "./config";
+import type { RunningApp } from "./app";
+import { startTestApp } from "./testing/startTestApp";
 
 const PUBLIC_ORIGIN = "https://drop.example.com";
 let app: RunningApp;
 
 beforeEach(async () => {
-  app = await startApp(loadConfig({ PUBLIC_ORIGIN, PORT: "0" }));
+  app = await startTestApp({ PUBLIC_ORIGIN });
 });
 
 afterEach(() => app.stop());

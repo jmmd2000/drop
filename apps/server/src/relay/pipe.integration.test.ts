@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { MAX_FRAME_BYTES } from "@drop/protocol/server";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { startApp, type RunningApp } from "../app";
-import { loadConfig } from "../config";
+import type { RunningApp } from "../app";
+import { startTestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
 import { HOLD_ABOVE_BYTES } from "./pipe";
 
@@ -14,7 +14,7 @@ let sender: TestClient;
 let receiver: TestClient;
 
 beforeEach(async () => {
-  app = await startApp(loadConfig({ PUBLIC_ORIGIN: "http://localhost", PORT: "0" }));
+  app = await startTestApp();
   ({ sender, receiver } = await TestClient.connectPair(app));
 });
 

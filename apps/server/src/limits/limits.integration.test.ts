@@ -1,14 +1,14 @@
 import { PROTOCOL_VERSION } from "@drop/protocol/server";
 import { afterEach, describe, expect, test } from "vitest";
-import { startApp, type RunningApp } from "../app";
-import { loadConfig } from "../config";
+import type { RunningApp } from "../app";
+import { startTestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
 
 let app: RunningApp;
 
 /** Starts behind a proxy, so each test client can have its own address. */
 async function start(settings: Record<string, string | undefined>): Promise<void> {
-  app = await startApp(loadConfig({ PUBLIC_ORIGIN: "http://localhost", PORT: "0", TRUSTED_PROXIES: "1", ...settings }));
+  app = await startTestApp({ TRUSTED_PROXIES: "1", ...settings });
 }
 
 afterEach(() => app.stop());

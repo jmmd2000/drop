@@ -18,6 +18,22 @@ export function stateOf(invite: Invite): InviteState {
   return invite.usedSends >= invite.maxSends ? "usedUp" : "active";
 }
 
+export type InviteProblem = "inviteUsedUp" | "inviteExpired" | "inviteRevoked";
+
+/** Why an invite can't start a transfer, or null when it can. */
+export function problemWith(invite: Invite): InviteProblem | null {
+  switch (stateOf(invite)) {
+    case "active":
+      return null;
+    case "usedUp":
+      return "inviteUsedUp";
+    case "expired":
+      return "inviteExpired";
+    case "revoked":
+      return "inviteRevoked";
+  }
+}
+
 /** The rules about invites, and the tokens that keep guests signed in. */
 export class Invites {
   private readonly store: InviteStore;
@@ -69,6 +85,13 @@ export class Invites {
   findByToken(token: string): Invite | null {
     const payload = readToken(this.tokenKey, token, Date.now());
     return payload?.kind === "guest" ? this.store.find(payload.inviteID) : null;
+  }
+
+  /** Counts one send, and returns why it can't be used, or null when it was. The invite is looked up again, because it may have changed. */
+  useSend(id: string): InviteProblem | null {
+    if (this.store.useSend(id, Date.now())) return null;
+    const invite = this.store.find(id);
+    return (invite && problemWith(invite)) ?? "inviteRevoked";
   }
 
   /** Removes invites 30 days after they end, so the owner has time to see what became of them. */

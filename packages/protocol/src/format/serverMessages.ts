@@ -23,7 +23,11 @@ export const serverErrorCodeSchema = z.enum([
   /** Only someone who is signed in can start a transfer. */
   "signInRequired",
   /** The guest's invite can't be used any more. */
+  "inviteUsedUp",
+  "inviteExpired",
   "inviteRevoked",
+  /** The guest already has a code that is waiting. */
+  "inviteInUse",
   /** The owner has ended every sign-in, and this was one of them. */
   "signedOut",
   /** Nobody is waiting on that room number. */

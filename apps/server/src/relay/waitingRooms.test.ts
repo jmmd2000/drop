@@ -10,7 +10,7 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 function openRoom(rooms: WaitingRooms): WaitingRoom {
-  const room = rooms.open(owner);
+  const room = rooms.open(owner, { kind: "owner" });
   if (!room) throw new Error("No room was free");
   return room;
 }

@@ -39,6 +39,10 @@ The server answers with these:
 | `upgradeRequired`   | The client's `version` is not the server's, which is 1                         |
 | `signInRequired`    | Only someone who is signed in can start a transfer                             |
 | `signedOut`         | The owner ended every sign-in, and this connection used one of them            |
+| `inviteUsedUp`      | The guest has no sends left                                                    |
+| `inviteExpired`     | The guest's invite has run out                                                 |
+| `inviteRevoked`     | The owner has ended the guest's invite                                         |
+| `inviteInUse`       | The guest already has a code that is waiting                                   |
 | `notFound`          | Nobody is waiting on that room number                                          |
 | `expired`           | Nobody joined within 10 minutes                                                |
 | `busy`              | Every room number or every transfer slot is taken                              |

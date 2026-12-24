@@ -1,11 +1,14 @@
 import { randomInt } from "node:crypto";
 import { HIGHEST_ROOM, makeRoomNumber } from "@drop/protocol/server";
+import type { Identity } from "../access/accessControl";
 import type { Client } from "./client";
 
 /** One code that nobody has joined yet. This is the only record of it. */
 export interface WaitingRoom {
   roomNumber: string;
   owner: Client;
+  /** Who the owner is, as it was when the room opened. */
+  identity: Identity;
   expiryTimer: NodeJS.Timeout;
 }
 
@@ -27,7 +30,7 @@ export class WaitingRooms {
   }
 
   /** Opens a room with a random free number, or returns null when there is no space. */
-  open(owner: Client): WaitingRoom | null {
+  open(owner: Client, identity: Identity): WaitingRoom | null {
     if (this.rooms.size >= this.limit) return null;
     const roomNumber = this.pickFreeNumber();
 
@@ -35,7 +38,7 @@ export class WaitingRooms {
       this.close(room);
       this.onExpired(room);
     }, this.lifetimeMs);
-    const room: WaitingRoom = { roomNumber, owner, expiryTimer };
+    const room: WaitingRoom = { roomNumber, owner, identity, expiryTimer };
     this.rooms.set(roomNumber, room);
     return room;
   }

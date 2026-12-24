@@ -58,6 +58,12 @@ export class InviteStore {
     return this.database.prepare(`SELECT ${COLUMNS} FROM invites ORDER BY created_at DESC`).all().map(toInvite);
   }
 
+  /** Counts one send. It's one statement, so two sends at once can't both take the last one. Returns false if the invite can't be used. */
+  useSend(id: string, now: number): boolean {
+    const result = this.database.prepare("UPDATE invites SET used_sends = used_sends + 1 WHERE id = ? AND used_sends < max_sends AND revoked_at IS NULL AND expires_at > ?").run(id, now);
+    return result.changes === 1;
+  }
+
   /** Removes the invites that ran out or were revoked before a time. */
   removeEndedBefore(time: number): void {
     this.database.prepare("DELETE FROM invites WHERE expires_at < ? OR revoked_at < ?").run(time, time);

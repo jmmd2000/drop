@@ -7,11 +7,15 @@ import { ConnectionLimiter } from "../limits/connectionLimiter";
 import type { DailyBudget } from "../limits/dailyBudget";
 import { SpeedLimit } from "../limits/speedLimit";
 import { logEvent } from "../logger";
+import type { Invite } from "../store/inviteStore";
 import { Admission } from "./admission";
 import { refuseClient, sendToClient, type Client } from "./client";
 import { Heartbeat } from "./heartbeat";
 import { RelaySession, type SessionEnd, type SessionLimits } from "./session";
 import { WaitingRooms } from "./waitingRooms";
+
+/** What goes around the files adds less than 1%, and a guest who may send 5 GiB must be able to send a file of exactly 5 GiB. */
+const ENCRYPTED_SIZE_FACTOR = 1.01;
 
 type ReadResult = { ok: true; message: ClientMessage } | { ok: false; code: ServerErrorCode };
 
@@ -47,6 +51,7 @@ export type ConnectionDetails = Pick<Client, "limitKey" | "signInTokens">;
 /** Keeps track of every client, and pairs the ones that are let in. */
 export class RelayHub {
   private readonly config: Config;
+  private readonly access: AccessControl;
   private readonly clients = new Set<Client>();
   private readonly sessions = new Set<RelaySession>();
   private readonly waitingRooms: WaitingRooms;
@@ -58,6 +63,7 @@ export class RelayHub {
 
   constructor(config: Config, dailyBudget: DailyBudget, access: AccessControl) {
     this.config = config;
+    this.access = access;
     this.dailyBudget = dailyBudget;
     this.waitingRooms = new WaitingRooms(config.MAX_WAITING_CODES, config.CODE_LIFETIME_SECONDS * 1000, room => this.refuse(room.owner, "expired"));
     this.admission = new Admission(config, this.waitingRooms, dailyBudget, access);
@@ -190,12 +196,12 @@ export class RelayHub {
 
   private claim(client: Client, token: string | undefined): void {
     if (token !== undefined) client.signInTokens = [token];
-    const refusal = this.admission.refuseClaim(client);
-    if (refusal) {
-      this.refuse(client, refusal);
+    const result = this.admission.checkClaim(client);
+    if (!result.ok) {
+      this.refuse(client, result.code);
       return;
     }
-    const room = this.waitingRooms.open(client);
+    const room = this.waitingRooms.open(client, result.identity);
     if (!room) {
       this.refuse(client, "busy");
       return;
@@ -206,16 +212,21 @@ export class RelayHub {
   }
 
   private join(client: Client, roomNumber: string): void {
-    const result = this.admission.checkJoin(client, roomNumber, this.sessions.size);
+    const result = this.admission.checkJoin(client, roomNumber, this.sessions);
     if (!result.ok) {
       this.refuse(client, result.code);
       return;
     }
 
     const { room } = result;
+    const invite = room.identity.kind === "guest" ? room.identity.invite : null;
+    if (invite && !this.useSend(invite, room.owner, client)) return;
+
     this.leavePhase(room.owner);
     this.leavePhase(client);
-    const session = new RelaySession(room.owner, client, this.createSessionLimits(), (limited, code) => this.endSession(limited, { reason: "stopped", code }));
+    const session = new RelaySession(room.owner, client, this.createSessionLimits(invite), (limited, code) => {
+      this.endSession(limited, code === "inviteExpired" ? { reason: "inviteEnded", code } : { reason: "stopped", code });
+    });
     this.sessions.add(session);
     for (const side of [room.owner, client]) {
       side.phase = { name: "paired", session };
@@ -224,13 +235,29 @@ export class RelayHub {
     logEvent("transferStarted", { transfers: this.sessions.size });
   }
 
-  private createSessionLimits(): SessionLimits {
+  /** Counts a guest's send now that someone has joined. When that fails, both sides are refused, and the send isn't used up. */
+  private useSend(invite: Invite, sender: Client, receiver: Client): boolean {
+    try {
+      const problem = this.access.invites.useSend(invite.id);
+      if (!problem) return true;
+      this.refuse(sender, problem);
+      this.refuse(receiver, "notFound");
+    } catch {
+      logEvent("sendNotSaved");
+      this.refuse(sender, "busy");
+      this.refuse(receiver, "busy");
+    }
+    return false;
+  }
+
+  private createSessionLimits(invite: Invite | null): SessionLimits {
     return {
       idleMs: this.config.TRANSFER_IDLE_SECONDS * 1000,
       maxMs: this.config.TRANSFER_MAX_SECONDS * 1000,
-      maxBytes: this.config.MAX_BYTES_PER_TRANSFER,
+      maxBytes: Math.min(this.config.MAX_BYTES_PER_TRANSFER, invite ? invite.maxBytesPerSend * ENCRYPTED_SIZE_FACTOR : Infinity),
       speedLimits: [new SpeedLimit(this.config.MAX_BYTES_PER_SECOND_PER_TRANSFER), this.totalSpeedLimit],
       dailyBudget: this.dailyBudget,
+      invite,
     };
   }
 

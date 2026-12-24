@@ -1,6 +1,8 @@
 import type { ServerErrorCode, ServerMessage } from "@drop/protocol/server";
+import type { InviteProblem } from "../access/invites";
 import type { DailyBudget } from "../limits/dailyBudget";
 import type { SpeedLimit } from "../limits/speedLimit";
+import type { Invite } from "../store/inviteStore";
 import { closeClient, type Client } from "./client";
 import { Pipe } from "./pipe";
 
@@ -11,7 +13,9 @@ export type SessionEnd =
   /** This client did something the server doesn't allow. */
   | { reason: "refused"; client: Client; code: ServerErrorCode }
   /** The server stopped it, and both sides are told why. */
-  | { reason: "stopped"; code: ServerErrorCode };
+  | { reason: "stopped"; code: ServerErrorCode }
+  /** The first client's invite has ended. The second only hears that its peer left, because the invite is no business of theirs. */
+  | { reason: "inviteEnded"; code: InviteProblem };
 
 export interface SessionLimits {
   /** How long the session can go with nothing moving. */
@@ -24,6 +28,8 @@ export interface SessionLimits {
   speedLimits: SpeedLimit[];
   /** What everyone can move in a day. */
   dailyBudget: DailyBudget;
+  /** The invite that the first client uses, if it's a guest. */
+  invite: Invite | null;
 }
 
 /** Two paired clients, and a pipe each way between them. */
@@ -34,12 +40,15 @@ export class RelaySession {
   private readonly fromSecond: Pipe;
   private readonly idleTimer: NodeJS.Timeout;
   private readonly maxTimer: NodeJS.Timeout;
+  private readonly inviteTimer: NodeJS.Timeout | undefined;
+  /** The invite that the first client uses, if it's a guest. */
+  readonly inviteID: string | null;
   private readonly maxBytes: number;
   private readonly dailyBudget: DailyBudget;
   private readonly onLimit: (session: RelaySession, code: ServerErrorCode) => void;
   private forwardedBytes = 0;
 
-  /** Calls `onLimit` when the session has reached a limit. The caller then ends it. */
+  /** The first client is the one that asked for the code. Calls `onLimit` when the session has reached a limit, and the caller then ends it. */
   constructor(first: Client, second: Client, limits: SessionLimits, onLimit: (session: RelaySession, code: ServerErrorCode) => void) {
     this.first = first;
     this.second = second;
@@ -47,6 +56,10 @@ export class RelaySession {
     this.fromSecond = new Pipe(second.socket, first.socket, limits.speedLimits);
     this.idleTimer = setTimeout(() => onLimit(this, "transferIdle"), limits.idleMs);
     this.maxTimer = setTimeout(() => onLimit(this, "transferTooLong"), limits.maxMs);
+    this.inviteID = limits.invite?.id ?? null;
+    const inviteEndsInMs = limits.invite ? limits.invite.expiresAt - Date.now() : Infinity;
+    // A later end needs no timer, because the session can't last that long. Node's timers can't count that far either.
+    if (inviteEndsInMs < limits.maxMs) this.inviteTimer = setTimeout(() => onLimit(this, "inviteExpired"), inviteEndsInMs);
     this.maxBytes = limits.maxBytes;
     this.dailyBudget = limits.dailyBudget;
     this.onLimit = onLimit;
@@ -80,6 +93,7 @@ export class RelaySession {
   end(end: SessionEnd): void {
     clearTimeout(this.idleTimer);
     clearTimeout(this.maxTimer);
+    clearTimeout(this.inviteTimer);
     this.fromFirst.stop();
     this.fromSecond.stop();
     closeClient(this.first, this.messageFor(this.first, end));
@@ -87,6 +101,9 @@ export class RelaySession {
   }
 
   private messageFor(client: Client, end: SessionEnd): ServerMessage {
+    if (end.reason === "inviteEnded" && client === this.first) {
+      return { type: "error", code: end.code };
+    }
     if (end.reason === "stopped" || (end.reason === "refused" && client === end.client)) {
       return { type: "error", code: end.code };
     }

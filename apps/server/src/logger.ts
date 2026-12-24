@@ -13,7 +13,8 @@ export type LogEvent =
   | "signedOutEverywhere"
   | "inviteCreated"
   | "inviteOpened"
-  | "cleanupFailed";
+  | "cleanupFailed"
+  | "sendNotSaved";
 
 /** Writes one line of JSON. Details can only be numbers and error codes, so an address or a room number can't end up in a log. */
 export function logEvent(event: LogEvent, details: Record<string, number | ServerErrorCode> = {}): void {

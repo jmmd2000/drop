@@ -1,4 +1,4 @@
-import { apiErrorSchema, type APIErrorCode, type SignInRequest } from "@drop/protocol/client";
+import { apiErrorSchema, whoAmISchema, type APIErrorCode, type SignInRequest, type WhoAmI } from "@drop/protocol/client";
 
 /** Why a request failed. The server gave a reason, or it couldn't be reached. */
 export type APIFailure = APIErrorCode | "serverUnreachable";
@@ -14,6 +14,16 @@ async function post(path: string, body: unknown): Promise<APIFailure | null> {
   if (response.ok) return null;
   const result = apiErrorSchema.safeParse(await response.json().catch(() => null));
   return result.success ? result.data.error : "serverUnreachable";
+}
+
+/** Who the server takes this browser for. Nobody, if it can't be asked. */
+export async function getWhoAmI(): Promise<WhoAmI> {
+  try {
+    const response = await fetch("/api/me");
+    return whoAmISchema.parse(await response.json());
+  } catch {
+    return { role: "nobody" };
+  }
 }
 
 export function signIn(password: string): Promise<APIFailure | null> {

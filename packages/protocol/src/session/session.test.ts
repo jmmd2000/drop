@@ -150,6 +150,6 @@ describe("a peer that doesn't follow the rules", () => {
 test("a side whose peer leaves hears that the connection was lost", async () => {
   const [senderSide, receiverSide] = createTransportPair();
   const sending = sendFiles({ transport: senderSide, code: CODE, files: [file], onEvent: ignoreEvents });
-  receiverSide.close();
+  void receiverSide.close();
   await expect(sending).rejects.toMatchObject({ code: "connectionLost" });
 });

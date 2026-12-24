@@ -8,8 +8,8 @@ import type { PeerChannel } from "./peerChannel";
 import { DEFAULT_TIME_LIMITS, runWithin, type TimeLimits } from "./timeLimits";
 import type { Transport } from "./transport";
 
-/** A path to the peer can be stuck, so telling it something must not take longer than this. */
-const TELL_PEER_WITHIN_MS = 1000;
+/** A path to the peer can be stuck, so telling it something must not take longer than this, and neither must closing. */
+const SAY_GOODBYE_WITHIN_MS = 1000;
 
 export interface SessionOptions {
   transport: Transport;
@@ -35,17 +35,18 @@ export async function runSession<Result>(options: SessionOptions, meet: () => Pr
 
   const tellPeer = (reason: CancelReason): Promise<void> => {
     const sent = channel ? channel.send({ type: "cancel", reason }) : transport.send(encodeCancelledFrame());
-    return finishWithin(TELL_PEER_WITHIN_MS, sent);
+    return finishWithin(SAY_GOODBYE_WITHIN_MS, sent);
   };
   let cancelling = Promise.resolve();
   const cancel = (): void => {
-    cancelling = tellPeer("cancelled").then(() => transport.close());
+    // Closing makes everything that is still waiting fail, and that ends the session.
+    cancelling = tellPeer("cancelled").then(() => void transport.close());
     channel?.end(cancelledHere());
   };
 
   try {
     return await runCancellable(signal, cancel, async () => {
-      const meeting = await runWithin(meetingMs, () => transport.close(), meet);
+      const meeting = await runWithin(meetingMs, () => void transport.close(), meet);
       channel = meeting.channel;
       onEvent({ type: "connected" });
       return body(meeting);
@@ -57,7 +58,8 @@ export async function runSession<Result>(options: SessionOptions, meet: () => Pr
     throw error;
   } finally {
     await cancelling;
-    transport.close();
+    // A browser drops whatever a socket has left when its worker ends, and that can be the last message.
+    await finishWithin(SAY_GOODBYE_WITHIN_MS, transport.close());
   }
 }
 

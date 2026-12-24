@@ -7,7 +7,7 @@
   "scripts": {
     "prepare": "husky",
     "build": "pnpm -r --if-present build",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck",
     "lint": "eslint .",
     "format": "prettier --write . && eslint --fix .",
     "format:check": "prettier --check . && eslint .",

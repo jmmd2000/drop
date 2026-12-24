@@ -15,6 +15,8 @@ export const configSchema = z.object({
   PUBLIC_ORIGIN: z.url({ protocol: /^https?$/ }).transform(value => new URL(value).origin),
   /** 0 picks any free port. */
   PORT: z.coerce.number().int().min(0).max(65_535).default(3000),
+  /** Where the server keeps what must survive a restart. */
+  DATABASE_PATH: z.string().min(1).default("data/drop.sqlite"),
   /** 1 when a reverse proxy is in front, 0 when clients connect straight to this server. */
   TRUSTED_PROXIES: z.coerce.number().int().min(0).max(1).default(0),
 

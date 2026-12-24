@@ -13,7 +13,7 @@ let sendFolder: string;
 let receiveFolder: string;
 
 beforeAll(async () => {
-  server = new RunningProcess("apps/server/src/index.ts", [], { environment: { PUBLIC_ORIGIN: "http://localhost", PORT: "0" } });
+  server = new RunningProcess("apps/server/src/index.ts", [], { environment: { PUBLIC_ORIGIN: "http://localhost", PORT: "0", DATABASE_PATH: ":memory:" } });
   siteURL = `http://localhost:${await server.waitForOutput(/"port":(\d+)/)}`;
 });
 

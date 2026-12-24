@@ -6,6 +6,7 @@ import { WebSocketServer } from "ws";
 import type { Config } from "./config";
 import { createHTTPApp } from "./http";
 import { RelayHub } from "./relay/hub";
+import { openDatabase } from "./store/database";
 
 export interface RunningApp {
   port: number;
@@ -15,10 +16,11 @@ export interface RunningApp {
 
 /** Starts the HTTP server and the relay, and resolves once it accepts connections. */
 export async function startApp(config: Config): Promise<RunningApp> {
+  const database = openDatabase(config.DATABASE_PATH);
   const hub = new RelayHub(config);
   // Encrypted data doesn't compress, so compression would only cost time.
   const webSocketServer = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false });
-  const server = serve({ fetch: createHTTPApp(config, hub).fetch, port: config.PORT, websocket: { server: webSocketServer } });
+  const server = serve({ fetch: createHTTPApp(config, hub, database).fetch, port: config.PORT, websocket: { server: webSocketServer } });
   await once(server, "listening");
 
   return {
@@ -28,6 +30,7 @@ export async function startApp(config: Config): Promise<RunningApp> {
       hub.stop();
       server.close();
       await once(server, "close");
+      database.close();
     },
   };
 }

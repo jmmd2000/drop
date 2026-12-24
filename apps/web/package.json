@@ -1,0 +1,19 @@
+{
+  "name": "@drop/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+  },
+  "dependencies": {
+    "@drop/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "svelte": "5.63.0",
+    "svelte-check": "4.8.2",
+    "vite": "8.4.5"
+  }
+}

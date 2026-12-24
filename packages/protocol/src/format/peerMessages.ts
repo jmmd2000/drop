@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 
 export const MAX_OFFERED_FILES = 50;
 export const MAX_FILE_NAME_BYTES = 255;

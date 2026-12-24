@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 
 /** The site's HTTP API. Everything in it is JSON. */
 

@@ -1,5 +1,5 @@
-import { z } from "zod";
 import { isValidRoomNumber } from "./code";
+import { z } from "./zod";
 
 /** Goes up when a change would break an older client. A client and a server must have the same one. */
 export const PROTOCOL_VERSION = 1;

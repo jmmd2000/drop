@@ -41,6 +41,10 @@ export class SendTransfer {
       case "failed":
         this.end({ name: "failed", failure: message.failure });
         return;
+      case "offered":
+      case "fileReceived":
+        // Only a receive gets these.
+        return;
     }
   }
 

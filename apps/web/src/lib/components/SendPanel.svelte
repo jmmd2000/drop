@@ -1,7 +1,12 @@
 <script lang="ts">
+  import { messageForFailure } from "../transfer/failureMessages";
   import { SendTransfer, type SendStage } from "../transfer/sendTransfer.svelte";
   import Button from "./Button.svelte";
+  import Countdown from "./Countdown.svelte";
+  import FileList from "./FileList.svelte";
+  import FilePicker from "./FilePicker.svelte";
   import ProgressBar from "./ProgressBar.svelte";
+  import QRCode from "./QRCode.svelte";
 
   let transfer = $state.raw<SendTransfer | null>(null);
   const stage = $derived(transfer?.stage ?? null);
@@ -14,32 +19,32 @@
     finished: "Sent",
     failed: "Not sent",
   };
-
-  function start(event: Event & { currentTarget: HTMLInputElement }): void {
-    const files = Array.from(event.currentTarget.files ?? []);
-    if (files.length > 0) transfer = new SendTransfer(files);
-  }
 </script>
 
-<section>
-  <h2>Send</h2>
-  {#if stage}
-    <p role="status">{STATUS[stage.name]}</p>
+<section aria-label="Send">
+  {#if transfer && stage}
+    <h2 role="status">{STATUS[stage.name]}</h2>
+
     {#if stage.name === "waiting"}
       <p class="code">{stage.code}</p>
+      <QRCode text="{location.origin}/#{stage.code}" label="QR code that opens the link" />
+      <p>Expires in <Countdown endsAt={stage.expiresAt} /></p>
     {:else if stage.name === "sending"}
       <ProgressBar label="Sending" progress={stage.progress} />
     {:else if stage.name === "failed"}
-      <p>{stage.failure.message}</p>
+      <p>{messageForFailure(stage.failure)}</p>
     {/if}
-    {#if stage.name !== "finished" && stage.name !== "failed"}
+
+    <FileList files={transfer.files} hashes={transfer.hashes} />
+
+    {#if stage.name === "finished" || stage.name === "failed"}
+      <Button onclick={() => (transfer = null)}>Send another</Button>
+    {:else}
       <Button onclick={() => transfer?.cancel()}>Cancel</Button>
     {/if}
   {:else}
-    <label>
-      Files
-      <input type="file" multiple onchange={start} />
-    </label>
+    <h2>Send</h2>
+    <FilePicker onpick={files => (transfer = new SendTransfer(files))} />
   {/if}
 </section>
 
@@ -50,12 +55,9 @@
     justify-items: start;
   }
 
-  section > :global(.progress) {
-    inline-size: 100%;
-  }
-
   .code {
     font-size: var(--text-title);
     font-weight: 700;
+    overflow-wrap: anywhere;
   }
 </style>

@@ -15,11 +15,15 @@ export type SendStage =
 
 /** One send, as the page sees it. The work happens in a worker. */
 export class SendTransfer {
+  readonly files: File[];
   stage = $state.raw<SendStage>({ name: "connecting" });
+  /** The SHA-256 of each file that the receiver has confirmed, in the order of the files. */
+  hashes = $state.raw<string[]>([]);
   private readonly worker: Worker;
   private readonly wakeLock = new ScreenWakeLock();
 
   constructor(files: File[]) {
+    this.files = files;
     this.worker = startTransferWorker();
     this.worker.addEventListener("message", ({ data }: MessageEvent<MessageFromWorker>) => this.handleMessage(data));
     this.worker.addEventListener("error", event => this.fail({ code: "protocolError", isFromPeer: false, message: event.message }));
@@ -63,8 +67,10 @@ export class SendTransfer {
       case "progress":
         this.stage = { name: "sending", progress: event };
         return;
-      case "waitingForServer":
       case "fileFinished":
+        this.hashes = [...this.hashes, event.hash];
+        return;
+      case "waitingForServer":
         return;
     }
   }

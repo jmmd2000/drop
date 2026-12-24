@@ -26,6 +26,7 @@
 <style>
   .progress {
     display: grid;
+    inline-size: 100%;
     gap: var(--space-small);
   }
 

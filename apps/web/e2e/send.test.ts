@@ -1,7 +1,10 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Page } from "@playwright/test";
+import jsQR from "jsqr";
+import { PNG } from "pngjs";
+import { SITE_URL } from "./site";
 import { expect, test } from "./test";
 
 const CODE_PATTERN = /^\d+-[a-z]+-[a-z]+$/;
@@ -9,7 +12,7 @@ const CODE_PATTERN = /^\d+-[a-z]+-[a-z]+$/;
 /** Picks files, and gives the code that the page shows. */
 async function pickFiles(page: Page, filePaths: string[]): Promise<string> {
   await page.goto("/");
-  await page.getByLabel("Files").setInputFiles(filePaths);
+  await page.getByLabel("Choose files").setInputFiles(filePaths);
   const code = page.getByText(CODE_PATTERN);
   await expect(code).toBeVisible();
   return code.innerText();
@@ -23,6 +26,8 @@ test("files that are sent from the page arrive whole at the command line", async
   commandLine.run(["receive", await pickFiles(ownerPage, [sentPath]), "--yes"]);
   await expect(ownerPage.getByRole("status")).toHaveText("Sent");
   expect(await commandLine.waitForExit()).toBe(0);
+  const hash = createHash("sha256").update(content).digest("hex");
+  await expect(ownerPage.getByText(`${hash.slice(0, 4)} ${hash.slice(4, 8)}`)).toBeVisible();
   expect((await readFile(path.join(commandLine.folder, "sent (2).bin"))).equals(content)).toBe(true);
 });
 
@@ -47,6 +52,7 @@ test("the page stays responsive during a large file, and cancelling it tells the
 
   await ownerPage.getByRole("button", { name: "Cancel" }).click();
   await expect(ownerPage.getByRole("status")).toHaveText("Not sent");
+  await expect(ownerPage.getByText("You cancelled.")).toBeVisible();
   expect(await commandLine.waitForExit()).toBe(1);
   expect(commandLine.errorOutput).toContain("The other side cancelled.");
 });
@@ -71,4 +77,51 @@ test("the screen stays on during a transfer, and not after it", async ({ ownerPa
   commandLine.run(["receive", code, "--yes"]);
   await expect(ownerPage.getByRole("status")).toHaveText("Sent");
   expect(await heldLocks()).toBe(0);
+});
+
+test("files can be dropped on the page, and a folder or too many files are refused before a code is made", async ({ ownerPage }) => {
+  await ownerPage.goto("/");
+  await expect(ownerPage.getByLabel("Choose files")).toBeAttached();
+  const dropFiles = (count: number) =>
+    ownerPage.evaluate(fileCount => {
+      const transfer = new DataTransfer();
+      for (let index = 0; index < fileCount; index++) {
+        transfer.items.add(new File(["hello"], `file ${index}.txt`));
+      }
+      document.body.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    }, count);
+
+  await dropFiles(51);
+  await expect(ownerPage.getByRole("alert")).toHaveText("There are more than 50 files.");
+  await dropFiles(2);
+  await expect(ownerPage.getByText(CODE_PATTERN)).toBeVisible();
+  await expect(ownerPage.getByRole("listitem")).toHaveCount(2);
+});
+
+test("a cancel by the other side says so, and another send starts without a reload", async ({ ownerPage, commandLine }) => {
+  const largePath = path.join(commandLine.folder, "large.bin");
+  await writeFile(largePath, randomBytes(400_000_000));
+  commandLine.run(["receive", await pickFiles(ownerPage, [largePath]), "--yes"]);
+  await expect(ownerPage.getByRole("status")).toHaveText("Sending");
+  await expect(ownerPage.getByText(/MB\/s/)).toBeVisible();
+  commandLine.interrupt();
+  await expect(ownerPage.getByText("The other person cancelled.")).toBeVisible();
+
+  await ownerPage.evaluate(() => Object.assign(window, { isSamePage: true }));
+  await ownerPage.getByRole("button", { name: "Send another" }).click();
+  await ownerPage.getByLabel("Choose files").setInputFiles([{ name: "next.txt", mimeType: "text/plain", buffer: Buffer.from("next") }]);
+  commandLine.run(["receive", await ownerPage.getByText(CODE_PATTERN).innerText(), "--yes"]);
+  await expect(ownerPage.getByRole("status")).toHaveText("Sent");
+  expect(await ownerPage.evaluate(() => "isSamePage" in window)).toBe(true);
+});
+
+test("the QR code opens the site with the code in the link, and the time left counts down", async ({ ownerPage, commandLine }) => {
+  const filePath = path.join(commandLine.folder, "small.txt");
+  await writeFile(filePath, "hello");
+  const code = await pickFiles(ownerPage, [filePath]);
+  await expect(ownerPage.getByRole("timer")).toHaveText(/^9:5\d$/);
+
+  const image = await ownerPage.getByRole("img", { name: "QR code" }).screenshot();
+  const { data, width, height } = PNG.sync.read(image);
+  expect(jsQR(new Uint8ClampedArray(data), width, height)?.data).toBe(`${SITE_URL}/#${code}`);
 });

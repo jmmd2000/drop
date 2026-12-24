@@ -17,7 +17,8 @@ export interface SessionOptions {
   onEvent: (event: TransferEvent) => void;
   /** Aborting it cancels the transfer, and the other side is told. */
   signal?: AbortSignal;
-  timeLimits?: TimeLimits;
+  /** Replaces some of the usual time limits. */
+  timeLimits?: Partial<TimeLimits>;
 }
 
 /** The reason to give the other side for a failure on this side, or null if it has no use for one. */
@@ -28,7 +29,8 @@ function reasonForPeer(error: unknown): CancelReason | null {
 
 /** Meets the other side, runs the body, and closes the transport however that ends. */
 export async function runSession<Result>(options: SessionOptions, meet: () => Promise<Meeting>, body: (meeting: Meeting) => Promise<Result>): Promise<Result> {
-  const { transport, onEvent, signal, timeLimits = DEFAULT_TIME_LIMITS } = options;
+  const { transport, onEvent, signal } = options;
+  const { meetingMs } = { ...DEFAULT_TIME_LIMITS, ...options.timeLimits };
   let channel: PeerChannel | null = null;
 
   const tellPeer = (reason: CancelReason): Promise<void> => {
@@ -43,7 +45,7 @@ export async function runSession<Result>(options: SessionOptions, meet: () => Pr
 
   try {
     return await runCancellable(signal, cancel, async () => {
-      const meeting = await runWithin(timeLimits.meetingMs, () => transport.close(), meet);
+      const meeting = await runWithin(meetingMs, () => transport.close(), meet);
       channel = meeting.channel;
       onEvent({ type: "connected" });
       return body(meeting);

@@ -201,3 +201,60 @@ describe("cancelling", () => {
     await expect.poll(() => app.hub.counts).toEqual({ connections: 0, waiting: 0, transfers: 0 });
   });
 });
+
+describe("a server with no space", () => {
+  const content = randomBytes(10);
+  const createSink: SinkFactory = async () => ({ write: async () => undefined, finish: async () => undefined, discard: async () => undefined });
+
+  async function restart(settings: Record<string, string>): Promise<void> {
+    await app.stop();
+    app = await startTestApp(settings);
+    siteURL = `http://localhost:${app.port}`;
+  }
+
+  test("keeps a receiver trying until there is room, and the code still works", async () => {
+    await restart({ MAX_TRANSFERS: "1" });
+    const other = await TestClient.connectPair(app);
+    const { code, sending } = await startSending([createSource(content)]);
+    const reasons: string[] = [];
+    const receiving = receiveOverRelay({
+      siteURL,
+      code,
+      timeLimits: { retryMs: 50 },
+      decide: async () => createSink,
+      onEvent: event => event.type === "waitingForServer" && reasons.push(event.reason),
+    });
+    await expect.poll(() => reasons).toEqual(["busy"]);
+    await new Promise(resolve => setTimeout(resolve, 200));
+
+    other.sender.socket.close();
+    await expect(Promise.all([receiving, sending])).resolves.toEqual([true, undefined]);
+    expect(reasons).toEqual(["busy"]);
+  });
+
+  test("also keeps a receiver trying when the limit on joins is reached", async () => {
+    await restart({ JOINS_PER_MINUTE: "1" });
+    await TestClient.connectPair(app);
+    const { code } = await startSending([createSource(content)]);
+    const reasons: string[] = [];
+    const receiving = receiveOverRelay({
+      siteURL,
+      code,
+      timeLimits: { retryMs: 20, giveUpMs: 100 },
+      decide: async () => null,
+      onEvent: event => event.type === "waitingForServer" && reasons.push(event.reason),
+    });
+    await expect(receiving).rejects.toMatchObject({ code: "rateLimited" });
+    expect(reasons).toEqual(["rateLimited"]);
+    expect(app.hub.counts.waiting).toBe(1);
+  });
+
+  test("can be cancelled while it waits", async () => {
+    await restart({ MAX_TRANSFERS: "1" });
+    await TestClient.connectPair(app);
+    const { code } = await startSending([createSource(content)]);
+    const controller = new AbortController();
+    const receiving = receiveOverRelay({ siteURL, code, signal: controller.signal, decide: async () => null, onEvent: event => event.type === "waitingForServer" && controller.abort() });
+    await expect(receiving).rejects.toMatchObject({ code: "cancelled" });
+  });
+});

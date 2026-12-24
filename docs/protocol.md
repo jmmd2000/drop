@@ -48,7 +48,7 @@ The server sends a WebSocket ping every 25 seconds, and drops a client that has 
 
 After `paired`, the server passes each binary message to the other side without reading it. A text message, or a binary message over 64,030 bytes, ends the connection. When one side falls behind, or a speed limit is reached, the server stops reading from the other side for a while.
 
-A room number can be joined once. The server removes it at the first join, so each code gives an attacker one guess. A join that is refused as `busy` or `rateLimited` doesn't use the room number up.
+A room number can be joined once. The server removes it at the first join, so each code gives an attacker one guess. A join that is refused as `busy` or `rateLimited` doesn't use the room number up. The receiver can try again, and this client does so every 15 seconds for up to 10 minutes.
 
 ## Key exchange
 

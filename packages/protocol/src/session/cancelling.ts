@@ -9,6 +9,20 @@ export function cancelledHere(): DropError {
   return new DropError("cancelled", "This side cancelled the transfer");
 }
 
+/** Waits, unless the signal aborts first. */
+export function waitFor(milliseconds: number, signal: AbortSignal | undefined): Promise<void> {
+  let stop: () => void = () => undefined;
+  const wait = () =>
+    new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(resolve, milliseconds);
+      stop = () => {
+        clearTimeout(timer);
+        reject(cancelledHere());
+      };
+    });
+  return runCancellable(signal, () => stop(), wait);
+}
+
 /**
  * Runs work that a person can cancel. When the signal aborts, `stop` is called, and it must make the work fail.
  * The result is then always a `cancelled` error, whatever the work failed with.

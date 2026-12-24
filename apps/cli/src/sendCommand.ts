@@ -15,6 +15,9 @@ export async function runSend(siteURL: string, filePaths: string[]): Promise<voi
         printStatus(`On the other device, run: drop receive ${event.code}`);
         printStatus(`Or open ${siteURL}/#${event.code}`);
         return;
+      case "waitingForServer":
+        // Only a receiver waits for the server.
+        return;
       case "connected":
         printStatus("Connected. Waiting for an answer.");
         return;

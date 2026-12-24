@@ -1,8 +1,13 @@
 import { createInterface } from "node:readline";
-import { formatBytes, receiveOverRelay, totalSize, type OfferedFile, type SinkFactory, type TransferEvent } from "@drop/protocol/client";
+import { formatBytes, receiveOverRelay, totalSize, type OfferedFile, type RetryReason, type SinkFactory, type TransferEvent } from "@drop/protocol/client";
 import { cancelOnInterrupt } from "./cancelling";
 import { createFileSink } from "./localFiles";
 import { printResult, printStatus, ProgressLine } from "./output";
+
+const WAITING_REASONS: Record<RetryReason, string> = {
+  busy: "The server is busy.",
+  rateLimited: "There were too many tries to join.",
+};
 
 /** Asks a question that needs a yes. Anything else is a no, and so is closing the input or aborting the signal. */
 function askYesNo(question: string, signal: AbortSignal, onInterrupt: () => void): Promise<boolean> {
@@ -42,7 +47,9 @@ export async function runReceive(siteURL: string, code: string, acceptWithoutAsk
   };
 
   const handleEvent = (event: TransferEvent): void => {
-    if (event.type === "progress") {
+    if (event.type === "waitingForServer") {
+      printStatus(`${WAITING_REASONS[event.reason]} Still trying. The code still works.`);
+    } else if (event.type === "progress") {
       progressLine.draw(event);
     } else if (event.type === "fileFinished") {
       progressLine.end();

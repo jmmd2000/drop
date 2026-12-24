@@ -4,7 +4,7 @@ export { DropError, type DropErrorCode } from "./format/errors";
 export { CHUNK_BYTES } from "./format/frames";
 export { MAX_FILE_NAME_BYTES, type CancelReason, type OfferedFile } from "./format/peerMessages";
 export { formatBytes, formatDuration } from "./format/text";
-export { totalSize, type FileSink, type FileSource, type SinkFactory, type TransferEvent } from "./session/files";
+export { totalSize, type FileSink, type FileSource, type RetryReason, type SinkFactory, type TransferEvent } from "./session/files";
 export { type Progress } from "./session/progressMeter";
 export { receiveOverRelay, sendOverRelay, type RelayReceiveOptions, type RelaySendOptions } from "./session/relayTransfers";
 export { checkFilesCanBeOffered } from "./session/sending";

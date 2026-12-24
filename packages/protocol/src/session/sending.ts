@@ -111,13 +111,14 @@ class FileSender {
 
 /** Meets the receiver, offers it the files and sends them. Always closes the transport. */
 export async function sendFiles(options: SendOptions): Promise<void> {
-  const { transport, code, files: sources, onEvent, timeLimits = DEFAULT_TIME_LIMITS } = options;
+  const { transport, code, files: sources, onEvent } = options;
+  const { stallMs } = { ...DEFAULT_TIME_LIMITS, ...options.timeLimits };
   checkFilesCanBeOffered(sources);
   const meet = () => meetAsSender(transport, code, sources);
   await runSession(options, meet, async ({ channel, files }) => {
     await waitForAnswer(channel);
     onEvent({ type: "accepted" });
 
-    await new FileSender(channel, files, timeLimits.stallMs, onEvent).sendAll(sources);
+    await new FileSender(channel, files, stallMs, onEvent).sendAll(sources);
   });
 }

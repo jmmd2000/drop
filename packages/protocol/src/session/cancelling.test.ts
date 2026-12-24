@@ -1,7 +1,8 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { CHUNK_BYTES } from "../format/frames";
 import { createMemorySinks, createMemorySource } from "../testing/memoryFiles";
 import { createTransportPair } from "../testing/memoryTransports";
+import { waitFor } from "./cancelling";
 import type { TransferEvent } from "./files";
 import { receiveFiles } from "./receiving";
 import { sendFiles } from "./sending";
@@ -60,4 +61,15 @@ test("a path that is stuck can't hold up a cancel for long", async () => {
   controller.abort();
   await expect(sending).rejects.toMatchObject({ code: "cancelled" });
   expect(performance.now() - startedAt).toBeLessThan(1500);
+});
+
+test("a wait that is cancelled before or during it leaves no timer behind", async () => {
+  vi.useFakeTimers();
+  const during = new AbortController();
+  const waiting = waitFor(1000, during.signal);
+  during.abort();
+  await expect(waiting).rejects.toMatchObject({ code: "cancelled" });
+  await expect(waitFor(1000, AbortSignal.abort())).rejects.toMatchObject({ code: "cancelled" });
+  expect(vi.getTimerCount()).toBe(0);
+  vi.useRealTimers();
 });

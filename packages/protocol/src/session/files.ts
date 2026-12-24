@@ -21,9 +21,14 @@ export interface FileSink {
 /** Makes the place for one offered file. The session asks for one file at a time, in order. */
 export type SinkFactory = (file: OfferedFile, fileNumber: number) => Promise<FileSink>;
 
+/** Why a receiver can't join yet. */
+export type RetryReason = "busy" | "rateLimited";
+
 export type TransferEvent =
   /** The sender has a code to share, and it lasts this long. */
   | { type: "codeReady"; code: string; expiresInMs: number }
+  /** The server can't let this side join yet, so it keeps trying. The code still works. */
+  | { type: "waitingForServer"; reason: RetryReason }
   /** Both sides are there, with the same code. */
   | { type: "connected" }
   | { type: "accepted" }

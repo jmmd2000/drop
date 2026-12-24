@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { upgradeWebSocket } from "@hono/node-server";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { HTTPException } from "hono/http-exception";
 import type { WebSocket } from "ws";
 import { version } from "../../../package.json";
 import type { AccessControl } from "./access/accessControl";
@@ -9,6 +10,7 @@ import { createInviteRoutes } from "./access/inviteRoutes";
 import { createSignInRoutes } from "./access/signInRoutes";
 import { readSignInTokens } from "./access/signInTokens";
 import type { Config } from "./config";
+import { reportError } from "./errorReporting";
 import { errorResponse, requireClientAddress, type HTTPEnvironment } from "./httpEnvironment";
 import type { RelayHub } from "./relay/hub";
 import { createSite, siteHeaders } from "./site";
@@ -49,6 +51,12 @@ const preventCaching: MiddlewareHandler = async (context, next) => {
 export function createHTTPApp({ config, hub, database, access }: HTTPServices): Hono<HTTPEnvironment> {
   const app = new Hono<HTTPEnvironment>();
   app.use(siteHeaders);
+  app.onError((error, context) => {
+    if (error instanceof HTTPException) return error.getResponse();
+    console.error(error);
+    reportError("requestFailed", error);
+    return context.text("Internal Server Error", 500);
+  });
 
   app.use("/api/*", preventCaching, bodyLimit({ maxSize: MAX_API_BODY_BYTES, onError: context => errorResponse(context, 413, "tooLarge") }), requireOwnOrigin(config));
 

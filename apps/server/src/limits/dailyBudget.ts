@@ -1,4 +1,4 @@
-import { logEvent } from "../logger";
+import { reportError } from "../errorReporting";
 import type { UsageStore } from "../store/usageStore";
 
 function dayOf(time: number): string {
@@ -51,8 +51,8 @@ export class DailyBudget {
     try {
       this.store.addBytes(this.day, this.unsavedBytes);
       this.unsavedBytes = 0;
-    } catch {
-      logEvent("usageNotSaved");
+    } catch (error) {
+      reportError("usageNotSaved", error);
     }
   }
 

@@ -64,6 +64,10 @@ export const configSchema = z.object({
   /** How long running transfers get to finish when the server stops. */
   SHUTDOWN_GRACE_SECONDS: secondsSchema.default(25),
 
+  /** Where errors are sent. Nothing is sent when it's empty. */
+  SENTRY_DSN: z.union([z.literal(""), z.url()], "Use the address that the error service gives you").default(""),
+  SENTRY_ENVIRONMENT: z.string().default("production"),
+
   /** The commit that this was built from, and when. The image build fills these in. */
   GIT_SHA: z.string().default("dev"),
   BUILT_AT: z.string().default(""),

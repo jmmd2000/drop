@@ -1,5 +1,6 @@
 import { startApp } from "./app";
 import { loadConfig, type Config } from "./config";
+import { startErrorReporting } from "./errorReporting";
 import { logEvent } from "./logger";
 
 function loadConfigOrExit(): Config {
@@ -12,6 +13,7 @@ function loadConfigOrExit(): Config {
 }
 
 const config = loadConfigOrExit();
+startErrorReporting(config);
 const app = await startApp(config);
 logEvent("started", { port: app.port });
 

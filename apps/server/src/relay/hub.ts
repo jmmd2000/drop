@@ -3,6 +3,7 @@ import { clientMessageSchema, clientVersionSchema, PROTOCOL_VERSION, type Client
 import type { RawData, WebSocket } from "ws";
 import type { AccessControl } from "../access/accessControl";
 import type { Config } from "../config";
+import { reportError } from "../errorReporting";
 import { ConnectionLimiter } from "../limits/connectionLimiter";
 import type { DailyBudget } from "../limits/dailyBudget";
 import { SpeedLimit } from "../limits/speedLimit";
@@ -252,8 +253,8 @@ export class RelayHub {
       if (!problem) return true;
       this.refuse(sender, problem);
       this.refuse(receiver, "notFound");
-    } catch {
-      logEvent("sendNotSaved");
+    } catch (error) {
+      reportError("sendNotSaved", error);
       this.refuse(sender, "busy");
       this.refuse(receiver, "busy");
     }

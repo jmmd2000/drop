@@ -8,9 +8,9 @@ import { Invites } from "./access/invites";
 import { OwnerAccess } from "./access/ownerAccess";
 import { deriveKey, loadSigningKey } from "./access/signingKey";
 import type { Config } from "./config";
+import { reportError } from "./errorReporting";
 import { createHTTPApp } from "./http";
 import { DailyBudget } from "./limits/dailyBudget";
-import { logEvent } from "./logger";
 import { RelayHub } from "./relay/hub";
 import { openDatabase } from "./store/database";
 import { InviteStore } from "./store/inviteStore";
@@ -31,9 +31,9 @@ function startCleanup(invites: Invites): NodeJS.Timeout {
   const removeOldInvites = (): void => {
     try {
       invites.removeOld();
-    } catch {
+    } catch (error) {
       // The next day tries again. Without this, a full disk would stop the server and every transfer.
-      logEvent("cleanupFailed");
+      reportError("cleanupFailed", error);
     }
   };
   removeOldInvites();

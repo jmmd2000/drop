@@ -50,6 +50,22 @@ export async function createPrivateSink(tabID: string, onFinished: (file: File) 
   };
 }
 
+/** Whether this window can store files at all. A private window in some browsers can't. */
+export async function canStoreFiles(): Promise<boolean> {
+  try {
+    await openReceivedFolder();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether there is space for this many bytes. */
+export async function hasSpaceFor(bytes: number): Promise<boolean> {
+  const { quota = 0, usage = 0 } = await navigator.storage.estimate();
+  return quota - usage > bytes;
+}
+
 export async function listTabFolders(): Promise<string[]> {
   const folderNames: string[] = [];
   for await (const name of (await openReceivedFolder()).keys()) {

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { totalSize } from "@drop/protocol/client";
+  import { takeCodeFromAddress } from "../codeLink";
+  import { canStoreFiles, hasSpaceFor } from "../storage/privateStorage";
   import { clearTabStorage, prepareTabStorage } from "../storage/tabStorage";
   import { describeCodeProblem } from "../transfer/codeProblems";
   import { messageForFailure } from "../transfer/failureMessages";
@@ -9,12 +12,22 @@
   import SaveButton from "./SaveButton.svelte";
   import TextField from "./TextField.svelte";
 
-  let code = $state("");
+  let code = $state(takeCodeFromAddress() ?? "");
   let problem = $state<string | null>(null);
   let transfer = $state.raw<ReceiveTransfer | null>(null);
   const stage = $derived(transfer?.stage ?? null);
 
   const storageReady = prepareTabStorage();
+  const canStore = canStoreFiles();
+
+  /** Opening a second link in the same tab changes only the part after the #, so the page doesn't load again. */
+  function fillCodeFromLink(): void {
+    const linkedCode = takeCodeFromAddress();
+    if (linkedCode && !transfer) {
+      code = linkedCode;
+      problem = null;
+    }
+  }
 
   const STATUS: Record<ReceiveStage["name"], string> = {
     connecting: "Connecting",
@@ -41,6 +54,8 @@
   }
 </script>
 
+<svelte:window onhashchange={fillCodeFromLink} />
+
 <section aria-label="Receive">
   {#if transfer && stage}
     <h2 role="status">{STATUS[stage.name]}</h2>
@@ -61,7 +76,13 @@
 
     <div class="actions">
       {#if stage.name === "offered"}
-        <Button onclick={() => transfer?.answer(true)}>Accept</Button>
+        {#await hasSpaceFor(totalSize(transfer.files)) then hasSpace}
+          {#if hasSpace}
+            <Button onclick={() => transfer?.answer(true)}>Accept</Button>
+          {:else}
+            <p>There isn't enough space on this device for these files.</p>
+          {/if}
+        {/await}
         <Button onclick={() => transfer?.answer(false)}>Decline</Button>
       {:else if stage.name === "finished" || stage.name === "declined" || stage.name === "failed"}
         <Button onclick={startAgain}>Receive another</Button>
@@ -71,10 +92,16 @@
     </div>
   {:else}
     <h2>Receive</h2>
-    <form onsubmit={start}>
-      <TextField label="Code" bind:value={code} error={problem} autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" />
-      <Button type="submit">Receive</Button>
-    </form>
+    {#await canStore then isPossible}
+      {#if isPossible}
+        <form onsubmit={start}>
+          <TextField label="Code" bind:value={code} error={problem} autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" />
+          <Button type="submit">Receive</Button>
+        </form>
+      {:else}
+        <p>This private window can't save files. Open the page in a normal window to receive.</p>
+      {/if}
+    {/await}
   {/if}
 </section>
 

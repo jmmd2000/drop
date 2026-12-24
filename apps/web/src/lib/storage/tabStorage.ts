@@ -3,7 +3,7 @@ import { listTabFolders, removeTabFolder } from "./privateStorage";
 const LOCK_PREFIX = "drop-tab-";
 
 /** This tab's name for its folder in private storage. */
-export const TAB_ID = crypto.randomUUID();
+export const TAB_ID = crypto.getRandomValues(new Uint32Array(4)).join("-");
 
 /** Holds a lock for as long as this tab is open. The browser drops the lock when the tab goes, whatever way it goes. */
 function holdTabLock(): Promise<void> {

@@ -1,5 +1,6 @@
 import type { Progress, TransferEvent } from "@drop/protocol/client";
 import type { Failure, MessageFromWorker, MessageToWorker } from "./messages";
+import { ScreenWakeLock } from "./screenWakeLock";
 import { startTransferWorker } from "./startTransferWorker";
 
 /** Where a send is. Each stage holds only what the page shows in it. */
@@ -16,6 +17,7 @@ export type SendStage =
 export class SendTransfer {
   stage = $state.raw<SendStage>({ name: "connecting" });
   private readonly worker: Worker;
+  private readonly wakeLock = new ScreenWakeLock();
 
   constructor(files: File[]) {
     this.worker = startTransferWorker();
@@ -74,5 +76,6 @@ export class SendTransfer {
   private end(stage: SendStage): void {
     this.stage = stage;
     this.worker.terminate();
+    this.wakeLock.release();
   }
 }

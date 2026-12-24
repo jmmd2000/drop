@@ -50,3 +50,25 @@ test("the page stays responsive during a large file, and cancelling it tells the
   expect(await commandLine.waitForExit()).toBe(1);
   expect(commandLine.errorOutput).toContain("The other side cancelled.");
 });
+
+test("the screen stays on during a transfer, and not after it", async ({ ownerPage, commandLine }) => {
+  // No engine here has a screen to keep on, so this stands in for the browser's part of it.
+  await ownerPage.addInitScript(() => {
+    const state = { held: 0 };
+    Object.assign(window, { wakeLockState: state });
+    const request = async () => {
+      state.held += 1;
+      return { release: async () => void (state.held -= 1) };
+    };
+    Object.defineProperty(navigator, "wakeLock", { value: { request } });
+  });
+  const heldLocks = () => ownerPage.evaluate(() => (window as unknown as { wakeLockState: { held: number } }).wakeLockState.held);
+
+  const filePath = path.join(commandLine.folder, "small.txt");
+  await writeFile(filePath, "hello");
+  const code = await pickFiles(ownerPage, [filePath]);
+  expect(await heldLocks()).toBe(1);
+  commandLine.run(["receive", code, "--yes"]);
+  await expect(ownerPage.getByRole("status")).toHaveText("Sent");
+  expect(await heldLocks()).toBe(0);
+});

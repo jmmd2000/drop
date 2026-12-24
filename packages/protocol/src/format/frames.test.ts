@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { AES_GCM_TAG_BYTES, CHUNK_BYTES, decodeFrame, encodeChunkFrame, encodeControlFrame, MAX_CONTROL_JSON_BYTES } from "./frames";
+import { AES_GCM_TAG_BYTES, CHUNK_BYTES, decodeFrame, encodeChunkFrame, encodeControlFrame, MAX_CONTROL_JSON_BYTES, MAX_FRAME_BYTES } from "./frames";
 
 describe("control frames", () => {
   const ciphertext = new Uint8Array(AES_GCM_TAG_BYTES + 3).fill(7);
@@ -49,6 +49,7 @@ describe("chunk frames", () => {
   test("hold a full chunk in 64,030 bytes and refuse one byte more", () => {
     const fullFrame = encodeChunkFrame(position, new Uint8Array(CHUNK_BYTES + AES_GCM_TAG_BYTES));
     expect(fullFrame.length).toBe(64_030);
+    expect(MAX_FRAME_BYTES).toBe(64_030);
     expect(decodeFrame(fullFrame).ciphertext.length).toBe(CHUNK_BYTES + AES_GCM_TAG_BYTES);
     expect(() => decodeFrame(encodeChunkFrame(position, new Uint8Array(CHUNK_BYTES + AES_GCM_TAG_BYTES + 1)))).toThrow(/too big/);
   });

@@ -1,18 +1,20 @@
 {
   "name": "drop",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "End-to-end encrypted file transfer with short codes",
   "scripts": {
     "prepare": "husky",
+    "dev": "pnpm --filter @drop/server dev",
     "build": "pnpm -r --if-present build",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck",
     "lint": "eslint .",
     "format": "prettier --write . && eslint --fix .",
     "format:check": "prettier --check . && eslint .",
-    "test": "pnpm test:unit",
-    "test:unit": "vitest run --project '*-unit'"
+    "test": "pnpm test:unit && pnpm test:integration",
+    "test:unit": "vitest run --project '*-unit'",
+    "test:integration": "vitest run --project '*-integration'"
   },
   "packageManager": "pnpm@11.14.0",
   "engines": {

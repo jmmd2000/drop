@@ -20,6 +20,10 @@ const COUNTER_BYTES = 8;
 const FILE_NUMBER_BYTES = 4;
 const CHUNK_NUMBER_BYTES = 8;
 const CHUNK_POSITION_BYTES = FILE_NUMBER_BYTES + CHUNK_NUMBER_BYTES + 1;
+
+/** The size of the biggest frame, which is a full chunk. */
+export const MAX_FRAME_BYTES = 1 + CHUNK_POSITION_BYTES + CHUNK_BYTES + AES_GCM_TAG_BYTES;
+
 const MAX_CONTROL_CIPHERTEXT_BYTES = MAX_CONTROL_JSON_BYTES + AES_GCM_TAG_BYTES;
 
 export interface ControlFrame {

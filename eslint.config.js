@@ -44,10 +44,10 @@ export default defineConfig(
     },
   },
   {
-    // Code in format describes what crosses the network, so it must not depend on crypto code.
-    files: ["packages/protocol/src/format/**"],
+    // Code in format describes what crosses the network, so it must not depend on crypto code. The server's entry point can't either.
+    files: ["packages/protocol/src/format/**", "packages/protocol/src/server.ts"],
     rules: {
-      "no-restricted-imports": ["error", { patterns: [{ regex: "(^|/)crypto(/|$)", message: "The format folder can't import from crypto." }] }],
+      "no-restricted-imports": ["error", { patterns: [{ regex: "(^|/)crypto(/|$)", message: "The format folder and the server's entry point can't import from crypto." }] }],
     },
   }
 );

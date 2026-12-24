@@ -7,6 +7,7 @@ export const FrameType = {
   publicValue: 3,
   confirmation: 4,
   wrongCode: 5,
+  cancelled: 6,
 } as const;
 
 /**
@@ -72,7 +73,12 @@ export interface WrongCodeFrame {
   type: "wrongCode";
 }
 
-export type Frame = ControlFrame | ChunkFrame | PublicValueFrame | ConfirmationFrame | WrongCodeFrame;
+/** Says that a person cancelled during the handshake, when there are no keys to encrypt a message with yet. */
+export interface CancelledFrame {
+  type: "cancelled";
+}
+
+export type Frame = ControlFrame | ChunkFrame | PublicValueFrame | ConfirmationFrame | WrongCodeFrame | CancelledFrame;
 
 function encodeSimpleFrame(type: number, body: Uint8Array): Uint8Array<ArrayBuffer> {
   const frame = new Uint8Array(1 + body.length);
@@ -91,6 +97,10 @@ export function encodeConfirmationFrame(mac: Uint8Array): Uint8Array<ArrayBuffer
 
 export function encodeWrongCodeFrame(): Uint8Array<ArrayBuffer> {
   return Uint8Array.of(FrameType.wrongCode);
+}
+
+export function encodeCancelledFrame(): Uint8Array<ArrayBuffer> {
+  return Uint8Array.of(FrameType.cancelled);
 }
 
 /** Builds a control frame containing the type byte, the counter as 8 BE bytes, then the encrypted message */
@@ -169,6 +179,9 @@ export function decodeFrame(frame: Uint8Array<ArrayBuffer>): Frame {
     case FrameType.wrongCode:
       checkLength(body, 0);
       return { type: "wrongCode" };
+    case FrameType.cancelled:
+      checkLength(body, 0);
+      return { type: "cancelled" };
     case undefined:
     default:
       throw new DropError("corrupt", `Unknown frame type ${frame[0]}`);

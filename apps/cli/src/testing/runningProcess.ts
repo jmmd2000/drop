@@ -37,6 +37,11 @@ export class RunningProcess {
     return this.child.exitCode;
   }
 
+  /** Does what Ctrl-C does. */
+  interrupt(): void {
+    this.child.kill("SIGINT");
+  }
+
   async stop(): Promise<void> {
     this.child.kill();
     await this.waitForExit();

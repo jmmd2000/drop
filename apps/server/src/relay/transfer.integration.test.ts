@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { DropError, receiveOverRelay, sendOverRelay, type FileSource, type SinkFactory } from "@drop/protocol/client";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { startApp, type RunningApp } from "../app";
 import { loadConfig } from "../config";
 
@@ -26,10 +26,10 @@ function createSource(content: Buffer): FileSource {
 }
 
 /** Starts a send, and resolves with its code once there is one. */
-async function startSending(files: FileSource[]): Promise<{ code: string; sending: Promise<void> }> {
+async function startSending(files: FileSource[], signal?: AbortSignal): Promise<{ code: string; sending: Promise<void> }> {
   let sending: Promise<void> = Promise.resolve();
   const code = await new Promise<string>((resolve, reject) => {
-    sending = sendOverRelay({ siteURL, files, onEvent: event => event.type === "codeReady" && resolve(event.code) });
+    sending = sendOverRelay({ siteURL, files, signal, onEvent: event => event.type === "codeReady" && resolve(event.code) });
     sending.catch(reject);
   });
   return { code, sending };
@@ -56,8 +56,10 @@ test("a wrong word ends both sides, and the code can't be tried again", async ()
   const { code, sending } = await startSending([createSource(randomBytes(10))]);
   const [roomNumber] = code.split("-");
   const receiving = receiveOverRelay({ siteURL, code: `${roomNumber}-zoo-zoo`, decide: async () => null, onEvent: ignoreEvents });
-  await expect(receiving).rejects.toMatchObject({ code: "wrongCode" });
-  await expect(sending).rejects.toMatchObject({ code: "wrongCode" });
+  await expect(Promise.allSettled([sending, receiving])).resolves.toMatchObject([
+    { status: "rejected", reason: { code: "wrongCode" } },
+    { status: "rejected", reason: { code: "wrongCode" } },
+  ]);
 
   const secondTry = receiveOverRelay({ siteURL, code, decide: async () => null, onEvent: ignoreEvents });
   await expect(secondTry).rejects.toMatchObject({ code: "notFound" });
@@ -71,4 +73,38 @@ test("a code with a mistake in it never reaches the server", async () => {
 test("a server that isn't there gives a clear error", async () => {
   const receiving = receiveOverRelay({ siteURL: "http://localhost:1", code: "75-rib-security", decide: async () => null, onEvent: ignoreEvents });
   await expect(receiving).rejects.toThrow(new DropError("serverUnreachable", "Could not connect to http://localhost:1"));
+});
+
+describe("cancelling", () => {
+  test("while waiting for someone to join frees the room", async () => {
+    const controller = new AbortController();
+    const { sending } = await startSending([createSource(randomBytes(10))], controller.signal);
+    expect(app.hub.counts.waiting).toBe(1);
+    controller.abort();
+    await expect(sending).rejects.toMatchObject({ code: "cancelled" });
+    await expect.poll(() => app.hub.counts).toEqual({ connections: 0, waiting: 0, transfers: 0 });
+  });
+
+  test("while still connecting is not lost", async () => {
+    const controller = new AbortController();
+    const sending = sendOverRelay({ siteURL, files: [createSource(randomBytes(10))], signal: controller.signal, onEvent: ignoreEvents });
+    controller.abort();
+    await expect(sending).rejects.toMatchObject({ code: "cancelled" });
+    await expect.poll(() => app.hub.counts).toEqual({ connections: 0, waiting: 0, transfers: 0 });
+  });
+
+  test("at the offer reaches the other side through the server, and frees the transfer slot", async () => {
+    const controller = new AbortController();
+    const { code, sending } = await startSending([createSource(randomBytes(10))]);
+    const decide = () => {
+      controller.abort();
+      return new Promise<null>(() => undefined);
+    };
+    const receiving = receiveOverRelay({ siteURL, code, decide, signal: controller.signal, onEvent: ignoreEvents });
+    await expect(Promise.allSettled([sending, receiving])).resolves.toMatchObject([
+      { status: "rejected", reason: { code: "cancelled", isFromPeer: true } },
+      { status: "rejected", reason: { code: "cancelled", isFromPeer: false } },
+    ]);
+    await expect.poll(() => app.hub.counts).toEqual({ connections: 0, waiting: 0, transfers: 0 });
+  });
 });

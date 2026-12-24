@@ -86,6 +86,7 @@ Every binary message between the two sides is a frame. Its first byte is the fra
 | 3    | publicValue  | `pA` or `pB`, 65 bytes                                                                                                                               |
 | 4    | confirmation | 32 bytes                                                                                                                                             |
 | 5    | wrongCode    | Nothing                                                                                                                                              |
+| 6    | cancelled    | Nothing                                                                                                                                              |
 
 A frame of an unknown type, or of the wrong size, is refused.
 
@@ -112,6 +113,7 @@ The messages, in the order they are used:
 | `fileSent`     | Sender   | `fileNumber`, `hash` | Every chunk of the file is sent, and this is its SHA-256 as hex                          |
 | `fileReceived` | Receiver | `fileNumber`, `hash` | The whole file is written, and this is its SHA-256 as hex                                |
 | `done`         | Both     |                      | The sender sends it after the last file, and the receiver answers with the same          |
+| `cancel`       | Both     | `reason`             | This side has ended the transfer, and why                                                |
 
 A side ignores a path or a field it doesn't know, so a later version can add a path and still work with this one.
 
@@ -142,6 +144,12 @@ After `accept`, the files go one after another. For each file:
 5. The sender checks the hash in `fileReceived`, then starts the next file.
 
 The sender stops when 128 chunks are out with no acknowledgement, which is about 8 MB. A client that has more than 192 frames waiting to be read ends the session, because an honest peer never gets that far ahead.
+
+## Cancelling
+
+Either side can end the session at any point after it's paired. It sends `cancel` with the reason `cancelled`, waits at most one second for that to go out, then closes. During the handshake there are no keys yet, so it sends a `cancelled` frame instead. The server can read that frame, and could forge one, but it could also just drop the connection.
+
+A client reads all the time, even while a person is deciding, so it sees a cancel at once. A receiver that is cancelled removes the file it was writing.
 
 ## Test vectors
 

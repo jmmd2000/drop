@@ -3,13 +3,16 @@ import { deriveSessionKeys, type SessionKeys } from "../crypto/sessionKeys";
 import { completeExchange, computePublicValue, deriveW, macsMatch, randomScalar } from "../crypto/spake2";
 import { DropError } from "../format/errors";
 import { decodeFrame, encodeConfirmationFrame, encodePublicValueFrame, encodeWrongCodeFrame, type Frame } from "../format/frames";
+import { cancelledByPeer } from "./cancelling";
 import type { Transport } from "./transport";
 
 const IDENTITIES = { idA: utf8ToBytes("drop/1/sender"), idB: utf8ToBytes("drop/1/receiver") };
 const CONFIRMATION_AAD = utf8ToBytes("drop/1");
 
 async function receiveFrame(transport: Transport): Promise<Frame> {
-  return decodeFrame(await transport.receive());
+  const frame = decodeFrame(await transport.receive());
+  if (frame.type === "cancelled") throw cancelledByPeer("cancelled");
+  return frame;
 }
 
 function unexpectedFrame(frame: Frame): DropError {

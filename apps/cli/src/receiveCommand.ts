@@ -1,11 +1,15 @@
 import { createInterface } from "node:readline";
 import { formatBytes, receiveOverRelay, totalSize, type OfferedFile, type SinkFactory, type TransferEvent } from "@drop/protocol/client";
+import { cancelOnInterrupt } from "./cancelling";
 import { createFileSink } from "./localFiles";
 import { printResult, printStatus, ProgressLine } from "./output";
 
-/** Asks a question that needs a yes. Anything else is a no, and so is closing the input. */
-function askYesNo(question: string): Promise<boolean> {
+/** Asks a question that needs a yes. Anything else is a no, and so is closing the input or aborting the signal. */
+function askYesNo(question: string, signal: AbortSignal, onInterrupt: () => void): Promise<boolean> {
   const terminal = createInterface({ input: process.stdin, output: process.stderr });
+  // The terminal takes Ctrl-C for itself while it asks, so this passes it on.
+  terminal.on("SIGINT", onInterrupt);
+  signal.addEventListener("abort", () => terminal.close(), { once: true });
   return new Promise(resolve => {
     terminal.once("close", () => resolve(false));
     terminal.question(`${question} [y/N] `, answer => {
@@ -26,14 +30,15 @@ export async function runReceive(siteURL: string, code: string, acceptWithoutAsk
   // Checked before joining, because joining uses up the code.
   if (!acceptWithoutAsking && !process.stdin.isTTY) throw new Error("There is no terminal to ask in. Add --yes to accept the files without asking.");
 
+  const cancellation = cancelOnInterrupt();
   const progressLine = new ProgressLine();
   const savedPaths: string[] = [];
   const createSink: SinkFactory = file => createFileSink(".", file.name, savedPath => savedPaths.push(savedPath));
 
-  const decide = async (files: OfferedFile[]): Promise<SinkFactory | null> => {
+  const decide = async (files: OfferedFile[], signal: AbortSignal): Promise<SinkFactory | null> => {
     printOffer(files);
     const question = files.length === 1 ? "Accept this file?" : `Accept these ${files.length} files, ${formatBytes(totalSize(files))}?`;
-    return acceptWithoutAsking || (await askYesNo(question)) ? createSink : null;
+    return acceptWithoutAsking || (await askYesNo(question, signal, () => cancellation.abort())) ? createSink : null;
   };
 
   const handleEvent = (event: TransferEvent): void => {
@@ -46,7 +51,7 @@ export async function runReceive(siteURL: string, code: string, acceptWithoutAsk
   };
 
   try {
-    const isAccepted = await receiveOverRelay({ siteURL, code, decide, onEvent: handleEvent });
+    const isAccepted = await receiveOverRelay({ siteURL, code, decide, onEvent: handleEvent, signal: cancellation.signal });
     if (!isAccepted) printStatus("Declined.");
   } finally {
     progressLine.end();

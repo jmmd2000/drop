@@ -4,17 +4,13 @@ import { DropError } from "../format/errors";
 import { offeredFilesSchema, type OfferedFile, type PeerMessage } from "../format/peerMessages";
 import { AsyncQueue } from "./asyncQueue";
 import { totalSize, type FileSource, type TransferEvent } from "./files";
-import { meetAsSender } from "./meeting";
 import { requireType, type PeerChannel } from "./peerChannel";
 import { ProgressMeter } from "./progressMeter";
+import { runSession, type SessionOptions } from "./runSession";
 import { SendWindow } from "./sendWindow";
-import type { Transport } from "./transport";
 
-export interface SendOptions {
-  transport: Transport;
-  code: string;
+export interface SendOptions extends SessionOptions {
   files: FileSource[];
-  onEvent: (event: TransferEvent) => void;
 }
 
 /** Checks files before anyone is asked to join. Throws a `badOffer` that says what is wrong. */
@@ -90,11 +86,10 @@ class FileSender {
 }
 
 /** Meets the receiver, offers it the files and sends them. Always closes the transport. */
-export async function sendFiles({ transport, code, files, onEvent }: SendOptions): Promise<void> {
-  try {
-    checkFilesCanBeOffered(files);
-    const channel = await meetAsSender(transport, code);
-    onEvent({ type: "connected" });
+export async function sendFiles(options: SendOptions): Promise<void> {
+  const { files, onEvent } = options;
+  checkFilesCanBeOffered(files);
+  await runSession("sender", options, async channel => {
     await offerFiles(channel, files);
     onEvent({ type: "accepted" });
 
@@ -104,7 +99,5 @@ export async function sendFiles({ transport, code, files, onEvent }: SendOptions
       await sender.sendFile(file, fileNumber);
     }
     await sender.finish();
-  } finally {
-    transport.close();
-  }
+  });
 }

@@ -11,6 +11,8 @@ export type DropErrorCode =
   | "badOffer"
   /** The receiver said no. */
   | "declined"
+  /** A person stopped the transfer. */
+  | "cancelled"
   /** The other side left, or the connection dropped. */
   | "connectionLost"
   /** Something from the other side failed a check, so none of it can be trusted. */
@@ -19,10 +21,13 @@ export type DropErrorCode =
 /** A failure that a person can meet. The code says what happened, and each client picks its own words for it. */
 export class DropError extends Error {
   readonly code: DropErrorCode;
+  /** The other side ended the transfer, and this is the reason it gave. */
+  readonly isFromPeer: boolean;
 
-  constructor(code: DropErrorCode, message: string, options?: ErrorOptions) {
+  constructor(code: DropErrorCode, message: string, options: ErrorOptions & { isFromPeer?: boolean } = {}) {
     super(message, options);
     this.name = "DropError";
     this.code = code;
+    this.isFromPeer = options.isFromPeer ?? false;
   }
 }

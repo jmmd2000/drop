@@ -6,7 +6,7 @@
   "description": "End-to-end encrypted file transfer with short codes",
   "scripts": {
     "prepare": "husky",
-    "dev": "pnpm --filter @drop/server dev",
+    "dev": "pnpm --parallel --filter @drop/server --filter @drop/web dev",
     "build": "pnpm -r --if-present build",
     "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck",
     "lint": "eslint .",

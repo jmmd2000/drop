@@ -40,6 +40,9 @@ export const configSchema = z.object({
   MAX_BYTES_PER_SECOND: bytesSchema.default(80 * MIB),
   /** How much one transfer can move. This is 20 GiB of files, and room for what goes around them. */
   MAX_BYTES_PER_TRANSFER: bytesSchema.default(21 * GIB),
+  /** How much one address, and everyone together, can move in a day. */
+  MAX_BYTES_PER_DAY_PER_ADDRESS: bytesSchema.default(50 * GIB),
+  MAX_BYTES_PER_DAY: bytesSchema.default(200 * GIB),
 
   /** How long a code waits for someone to join. */
   CODE_LIFETIME_SECONDS: secondsSchema.default(600),

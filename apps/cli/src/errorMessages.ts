@@ -6,6 +6,7 @@ const MESSAGES: Record<DropErrorCode, string> = {
   cancelled: "Cancelled.",
   connectionLost: "The connection was lost. Start again with a new code.",
   corrupt: "The transfer failed a check, so it was stopped. Start again with a new code.",
+  dailyLimitReached: "The server has moved as much as it can today. Try again tomorrow.",
   declined: "The receiver declined the files.",
   expired: "Nobody joined before the code ran out.",
   fileChanged: "A file changed while it was being sent.",

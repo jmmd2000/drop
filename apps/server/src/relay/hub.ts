@@ -3,6 +3,7 @@ import { clientMessageSchema, clientVersionSchema, PROTOCOL_VERSION, type Client
 import type { RawData, WebSocket } from "ws";
 import type { Config } from "../config";
 import { ConnectionLimiter } from "../limits/connectionLimiter";
+import type { DailyBudget } from "../limits/dailyBudget";
 import { RateLimiter } from "../limits/rateLimiter";
 import { SpeedLimit } from "../limits/speedLimit";
 import { logEvent } from "../logger";
@@ -39,9 +40,11 @@ export class RelayHub {
   private readonly joinLimiter: RateLimiter;
   private readonly totalJoinLimiter: RateLimiter;
   private readonly totalSpeedLimit: SpeedLimit;
+  private readonly dailyBudget: DailyBudget;
 
-  constructor(config: Config) {
+  constructor(config: Config, dailyBudget: DailyBudget) {
     this.config = config;
+    this.dailyBudget = dailyBudget;
     this.waitingRooms = new WaitingRooms(config.MAX_WAITING_CODES, config.CODE_LIFETIME_SECONDS * 1000, room => this.refuse(room.owner, "expired"));
     this.connectionLimiter = new ConnectionLimiter(config.MAX_CONNECTIONS, config.MAX_CONNECTIONS_PER_ADDRESS);
     this.claimLimiter = new RateLimiter(config.CLAIMS_PER_MINUTE_PER_ADDRESS);
@@ -156,6 +159,10 @@ export class RelayHub {
       this.refuse(client, "rateLimited");
       return;
     }
+    if (!this.dailyBudget.hasRoom(client.limitKey)) {
+      this.refuse(client, "dailyLimitReached");
+      return;
+    }
     const room = this.waitingRooms.open(client);
     if (!room) {
       this.refuse(client, "busy");
@@ -204,6 +211,7 @@ export class RelayHub {
       maxMs: this.config.TRANSFER_MAX_SECONDS * 1000,
       maxBytes: this.config.MAX_BYTES_PER_TRANSFER,
       speedLimits: [new SpeedLimit(this.config.MAX_BYTES_PER_SECOND_PER_TRANSFER), this.totalSpeedLimit],
+      dailyBudget: this.dailyBudget,
     };
   }
 
@@ -230,6 +238,7 @@ export class RelayHub {
   private endSession(session: RelaySession, end: SessionEnd): void {
     this.sessions.delete(session);
     session.end(end);
+    this.dailyBudget.save();
     logEvent("transferEnded", { transfers: this.sessions.size });
   }
 }

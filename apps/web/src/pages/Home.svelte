@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getWhoAmI } from "../lib/api";
   import PageLayout from "../lib/components/PageLayout.svelte";
+  import ReceivePanel from "../lib/components/ReceivePanel.svelte";
   import SendPanel from "../lib/components/SendPanel.svelte";
 
   const whoAmI = getWhoAmI();
@@ -8,6 +9,7 @@
 
 <PageLayout title="Drop">
   <p>Send files to any device with a short code.</p>
+  <ReceivePanel />
   {#await whoAmI then { role }}
     {#if role === "nobody"}
       <p><a href="/sign-in">Sign in</a> to send.</p>

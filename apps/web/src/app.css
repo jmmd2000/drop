@@ -75,6 +75,21 @@ a {
   outline-offset: 2px;
 }
 
+/* These only take the focus from a script, so a ring would point at nothing that can be pressed. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+/* Hides text that is still read aloud. */
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 [hidden] {
   display: none !important;
 }

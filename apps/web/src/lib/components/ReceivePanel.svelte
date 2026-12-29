@@ -10,6 +10,7 @@
   import Button from "./Button.svelte";
   import FileList from "./FileList.svelte";
   import ProgressBar from "./ProgressBar.svelte";
+  import StageAnnouncement from "./StageAnnouncement.svelte";
   import TextField from "./TextField.svelte";
   import TransferStage from "./TransferStage.svelte";
 
@@ -26,6 +27,8 @@
   let problem = $state<string | null>(null);
   const stage = $derived(transfer?.stage ?? null);
   const files = $derived(transfer?.files ?? []);
+
+  let section: HTMLElement;
 
   const storageReady = prepareTabStorage();
   const canStore = canStoreFiles();
@@ -70,6 +73,9 @@
     }
   }
 
+  const title = $derived(stage ? titleOf(stage) : undefined);
+  const detail = $derived(stage ? describeStage(stage) : undefined);
+
   async function start(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     problem = describeCodeProblem(code);
@@ -79,6 +85,7 @@
   }
 
   async function startAgain(): Promise<void> {
+    section.focus();
     transfer = null;
     code = "";
     await clearTabStorage();
@@ -87,9 +94,10 @@
 
 <svelte:window onhashchange={fillCodeFromLink} />
 
-<section aria-label="Receive">
-  {#if transfer && stage}
-    <TransferStage title={titleOf(stage)} isDone={stage.name === "finished"} detail={describeStage(stage)}>
+<section aria-label="Receive" tabindex="-1" bind:this={section}>
+  <StageAnnouncement {title} {detail} />
+  {#if transfer && stage && title}
+    <TransferStage {title} {detail} isDone={stage.name === "finished"}>
       {#if stage.name === "receiving"}
         <ProgressBar label="Receiving" progress={stage.progress} />
       {/if}

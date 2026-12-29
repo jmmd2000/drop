@@ -11,7 +11,7 @@ const CODE_PATTERN = /^\d+-[a-z]+-[a-z]+$/;
 function receivePanel(page: Page) {
   const panel = page.getByRole("region", { name: "Receive" });
   return {
-    status: panel.getByRole("status"),
+    stage: panel.getByRole("heading"),
     async enterCode(code: string): Promise<void> {
       await panel.getByLabel("Code").fill(code);
       await panel.getByRole("button", { name: "Receive", exact: true }).click();
@@ -63,12 +63,12 @@ test("files from the command line can be accepted and saved with no account", as
   const panel = receivePanel(page);
   await panel.enterCode(code.replaceAll("-", " ").toUpperCase());
 
-  await expect(panel.status).toHaveText("Accept 2 files?");
+  await expect(panel.stage).toHaveText("Accept 2 files?");
   await expect(page.getByRole("listitem").filter({ hasText: "photo.jpg" })).toContainText("3.0 MB");
   expect(await listStoredFiles(page)).toEqual([]);
 
   await panel.press("Accept");
-  await expect(panel.status).toHaveText("Received");
+  await expect(panel.stage).toHaveText("Received");
   expect(await commandLine.waitForExit()).toBe(0);
   expect((await panel.save("photo.jpg")).equals(files["photo.jpg"])).toBe(true);
   expect((await panel.save("empty.txt")).length).toBe(0);
@@ -85,8 +85,8 @@ test("a file goes from one browser to another", async ({ ownerPage, openBrowser 
   const panel = receivePanel(page);
   await panel.enterCode(code);
   await panel.press("Accept");
-  await expect(panel.status).toHaveText("Received");
-  await expect(ownerPage.getByRole("region", { name: "Send" }).getByRole("status")).toHaveText("Sent");
+  await expect(panel.stage).toHaveText("Received");
+  await expect(ownerPage.getByRole("region", { name: "Send" }).getByRole("heading")).toHaveText("Sent");
   expect((await panel.save("from browser.bin")).equals(content)).toBe(true);
 });
 
@@ -96,7 +96,7 @@ test("a declined offer moves nothing, and the sender hears it", async ({ page, c
   const panel = receivePanel(page);
   await panel.enterCode(code);
   await panel.press("Decline");
-  await expect(panel.status).toHaveText("Declined");
+  await expect(panel.stage).toHaveText("Declined");
   expect(await commandLine.waitForExit()).toBe(1);
   expect(commandLine.errorOutput).toContain("declined");
   expect(await listStoredFiles(page)).toEqual([]);
@@ -124,8 +124,8 @@ test("a file that is already complete can be saved after a later one fails", asy
   await expect(page.getByRole("button", { name: "Save first.bin" })).toBeVisible();
   commandLine.interrupt();
 
-  await expect(panel.status).toHaveText("Not received");
-  await expect(page.getByText("The other person cancelled.")).toBeVisible();
+  await expect(panel.stage).toHaveText("Not received");
+  await expect(page.getByText("The other person cancelled.", { exact: true })).toBeVisible();
   expect((await panel.save("first.bin")).equals(first)).toBe(true);
   await expect(page.getByRole("button", { name: "Save second.bin" })).toHaveCount(0);
   expect(await listStoredFiles(page)).toEqual([[expect.any(String)]]);
@@ -138,7 +138,7 @@ test("a second tab leaves the first one's files alone, and clears them once the 
   const panel = receivePanel(page);
   await panel.enterCode(code);
   await panel.press("Accept");
-  await expect(panel.status).toHaveText("Received");
+  await expect(panel.stage).toHaveText("Received");
 
   // Opened by the page, because Firefox under Playwright can lose track of a new tab that is sent somewhere at once.
   const [secondTab] = await Promise.all([context.waitForEvent("page"), page.evaluate(() => void window.open("/"))]);
@@ -158,7 +158,7 @@ test("the next transfer clears the files of the last one", async ({ page, comman
   const panel = receivePanel(page);
   await panel.enterCode(code);
   await panel.press("Accept");
-  await expect(panel.status).toHaveText("Received");
+  await expect(panel.stage).toHaveText("Received");
   expect(await listStoredFiles(page)).toHaveLength(1);
   await panel.press("Receive another");
   await expect(page.getByLabel("Code")).toBeVisible();
@@ -170,10 +170,10 @@ test("files that are dropped on the page during a receive are not sent", async (
   await ownerPage.goto(`/#${code}`);
   const panel = receivePanel(ownerPage);
   await panel.press("Receive");
-  await expect(panel.status).toHaveText("Accept 1 file?");
+  await expect(panel.stage).toHaveText("Accept 1 file?");
   await dropFiles(ownerPage, 1);
   await panel.press("Accept");
-  await expect(panel.status).toHaveText("Received");
+  await expect(panel.stage).toHaveText("Received");
   await panel.press("Receive another");
   await ownerPage.getByRole("button", { name: "Send", exact: true }).click();
   await expect(ownerPage.getByLabel("Choose files")).toBeAttached();

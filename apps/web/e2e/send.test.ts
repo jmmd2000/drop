@@ -9,8 +9,8 @@ import { dropFiles, expect, test } from "./test";
 
 const CODE_PATTERN = /^\d+-[a-z]+-[a-z]+$/;
 
-function sendStatus(page: Page) {
-  return page.getByRole("region", { name: "Send" }).getByRole("status");
+function sendStage(page: Page) {
+  return page.getByRole("region", { name: "Send" }).getByRole("heading");
 }
 
 /** Picks files, and gives the code that the page shows. */
@@ -28,7 +28,7 @@ test("files that are sent from the page arrive whole at the command line", async
   await writeFile(sentPath, content);
 
   commandLine.run(["receive", await pickFiles(ownerPage, [sentPath]), "--yes"]);
-  await expect(sendStatus(ownerPage)).toHaveText("Sent");
+  await expect(sendStage(ownerPage)).toHaveText("Sent");
   expect(await commandLine.waitForExit()).toBe(0);
   expect((await readFile(path.join(commandLine.folder, "sent (2).bin"))).equals(content)).toBe(true);
 });
@@ -37,7 +37,7 @@ test("the page stays responsive during a large file, and cancelling it tells the
   const largePath = path.join(commandLine.folder, "large.bin");
   await writeFile(largePath, randomBytes(400_000_000));
   commandLine.run(["receive", await pickFiles(ownerPage, [largePath]), "--yes"]);
-  await expect(sendStatus(ownerPage)).toHaveText("Sending");
+  await expect(sendStage(ownerPage)).toHaveText("Sending");
 
   // Times a second's worth of short waits. Work on the page itself would make one of them long.
   const longestPause = await ownerPage.evaluate(async () => {
@@ -53,8 +53,8 @@ test("the page stays responsive during a large file, and cancelling it tells the
   expect(longestPause).toBeLessThan(200);
 
   await ownerPage.getByRole("button", { name: "Cancel" }).click();
-  await expect(sendStatus(ownerPage)).toHaveText("Not sent");
-  await expect(ownerPage.getByText("You cancelled.")).toBeVisible();
+  await expect(sendStage(ownerPage)).toHaveText("Not sent");
+  await expect(ownerPage.getByText("You cancelled.", { exact: true })).toBeVisible();
   expect(await commandLine.waitForExit()).toBe(1);
   expect(commandLine.errorOutput).toContain("The other side cancelled.");
 });
@@ -77,7 +77,7 @@ test("the screen stays on during a transfer, and not after it", async ({ ownerPa
   const code = await pickFiles(ownerPage, [filePath]);
   expect(await heldLocks()).toBe(1);
   commandLine.run(["receive", code, "--yes"]);
-  await expect(sendStatus(ownerPage)).toHaveText("Sent");
+  await expect(sendStage(ownerPage)).toHaveText("Sent");
   expect(await heldLocks()).toBe(0);
 });
 
@@ -96,16 +96,16 @@ test("a cancel by the other side says so, and another send starts without a relo
   const largePath = path.join(commandLine.folder, "large.bin");
   await writeFile(largePath, randomBytes(400_000_000));
   commandLine.run(["receive", await pickFiles(ownerPage, [largePath]), "--yes"]);
-  await expect(sendStatus(ownerPage)).toHaveText("Sending");
+  await expect(sendStage(ownerPage)).toHaveText("Sending");
   await expect(ownerPage.getByText(/ of 400\.0 MB/)).toBeVisible();
   commandLine.interrupt();
-  await expect(ownerPage.getByText("The other person cancelled.")).toBeVisible();
+  await expect(ownerPage.getByText("The other person cancelled.", { exact: true })).toBeVisible();
 
   await ownerPage.evaluate(() => Object.assign(window, { isSamePage: true }));
   await ownerPage.getByRole("button", { name: "Send another" }).click();
   await ownerPage.getByLabel("Choose files").setInputFiles([{ name: "next.txt", mimeType: "text/plain", buffer: Buffer.from("next") }]);
   commandLine.run(["receive", await ownerPage.getByText(CODE_PATTERN).innerText(), "--yes"]);
-  await expect(sendStatus(ownerPage)).toHaveText("Sent");
+  await expect(sendStage(ownerPage)).toHaveText("Sent");
   expect(await ownerPage.evaluate(() => "isSamePage" in window)).toBe(true);
 });
 
@@ -125,12 +125,12 @@ test("a send that failed can be sent again with the same files", async ({ ownerP
   await writeFile(filePath, "hello");
   const firstCode = await pickFiles(ownerPage, [filePath]);
   await ownerPage.getByRole("button", { name: "Cancel" }).click();
-  await expect(sendStatus(ownerPage)).toHaveText("Not sent");
+  await expect(sendStage(ownerPage)).toHaveText("Not sent");
   await ownerPage.getByRole("button", { name: "Send again" }).click();
   const code = ownerPage.getByText(CODE_PATTERN);
   await expect(code).not.toHaveText(firstCode);
   commandLine.run(["receive", await code.innerText(), "--yes"]);
-  await expect(sendStatus(ownerPage)).toHaveText("Sent");
+  await expect(sendStage(ownerPage)).toHaveText("Sent");
   expect(await commandLine.waitForExit()).toBe(0);
   expect(await readFile(path.join(commandLine.folder, "small (2).txt"), "utf8")).toBe("hello");
 });

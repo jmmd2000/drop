@@ -14,11 +14,12 @@
   const { title, detail, isDone = false, children, actions }: Props = $props();
 
   let element: HTMLElement;
+  let actionsElement: HTMLElement;
 
   /** Progress gives the title again many times, and only a different one is a new stage. */
   const stageTitle = $derived(title);
 
-  /** Fades a new stage in. The heading has to stay in place, because a screen reader only reads changes inside it. */
+  /** Fades a new stage in. */
   $effect(() => {
     if (!stageTitle || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     element.animate(
@@ -29,6 +30,11 @@
       { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
     );
   });
+
+  /** A stage takes the last one's buttons away. If the focus was on one, Tab goes on from the new ones. */
+  $effect(() => {
+    if (stageTitle && document.activeElement === document.body) actionsElement.focus({ preventScroll: true });
+  });
 </script>
 
 <div class="stage" bind:this={element}>
@@ -37,14 +43,14 @@
       <DoneTick />
     {/if}
     <div>
-      <h2 role="status">{title}</h2>
+      <h2>{title}</h2>
       {#if detail}
         <p>{detail}</p>
       {/if}
     </div>
   </div>
   {@render children()}
-  <div class="actions">{@render actions()}</div>
+  <div class="actions" tabindex="-1" bind:this={actionsElement}>{@render actions()}</div>
 </div>
 
 <style>

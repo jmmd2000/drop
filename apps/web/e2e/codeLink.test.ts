@@ -40,7 +40,7 @@ test("an offer that is bigger than the space on the device can't be accepted", a
   await expect(page.getByText("There isn't enough space")).toBeVisible();
   await expect(page.getByRole("button", { name: "Accept" })).toHaveCount(0);
   await page.getByRole("button", { name: "Decline" }).click();
-  await expect(ownerPage.getByText("The other person said no.")).toBeVisible();
+  await expect(ownerPage.getByText("The other person said no.", { exact: true })).toBeVisible();
 });
 
 test("a private window that can't save says so before a code is used", async ({ page }) => {

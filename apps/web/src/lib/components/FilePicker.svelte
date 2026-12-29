@@ -85,7 +85,7 @@
       font-weight: 500;
     }
 
-    &:focus-within {
+    &:has(:focus-visible) {
       outline: 2px solid var(--colour-focus);
       outline-offset: 2px;
     }

@@ -34,7 +34,7 @@
     </nav>
   </header>
   <main>
-    <h1 class={{ isTitleHidden }}>{title}</h1>
+    <h1 class={{ "visually-hidden": isTitleHidden }}>{title}</h1>
     {@render children()}
   </main>
 </div>
@@ -103,14 +103,5 @@
     @media (width >= 40rem) {
       padding-block: 3rem;
     }
-  }
-
-  .isTitleHidden {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 </style>

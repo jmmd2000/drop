@@ -10,6 +10,7 @@
   import FilePicker from "./FilePicker.svelte";
   import ProgressBar from "./ProgressBar.svelte";
   import QRCode from "./QRCode.svelte";
+  import StageAnnouncement from "./StageAnnouncement.svelte";
   import TransferStage from "./TransferStage.svelte";
 
   interface Props {
@@ -32,6 +33,8 @@
   const link = $derived(stage?.name === "waiting" ? `${location.origin}/#${stage.code}` : "");
   const isOver = $derived(stage?.name === "finished" || stage?.name === "failed");
 
+  let section: HTMLElement;
+
   $effect(() => {
     if (isOver) onend?.();
   });
@@ -50,11 +53,20 @@
     if (current.name === "failed") return messageForFailure(current.failure);
     return undefined;
   }
+
+  const title = $derived(stage ? STATUS[stage.name] : undefined);
+  const detail = $derived(stage ? describeStage(stage) : undefined);
+
+  function startAgain(): void {
+    section.focus();
+    transfer = null;
+  }
 </script>
 
-<section aria-label="Send">
-  {#if transfer && stage}
-    <TransferStage title={STATUS[stage.name]} isDone={stage.name === "finished"} detail={describeStage(stage)}>
+<section aria-label="Send" tabindex="-1" bind:this={section}>
+  <StageAnnouncement {title} {detail} />
+  {#if stage && title}
+    <TransferStage {title} {detail} isDone={stage.name === "finished"}>
       {#if stage.name === "waiting"}
         <p class="code">{stage.code}</p>
         <div class="share">
@@ -75,7 +87,7 @@
           <Button onclick={() => (transfer = new SendTransfer(files))}>Send again</Button>
         {/if}
         {#if isOver}
-          <Button variant="secondary" onclick={() => (transfer = null)}>Send another</Button>
+          <Button variant="secondary" onclick={startAgain}>Send another</Button>
         {:else}
           <Button variant="secondary" onclick={() => transfer?.cancel()}>Cancel</Button>
         {/if}

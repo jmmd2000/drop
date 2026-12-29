@@ -51,7 +51,7 @@
       <p>{messageForFailure(stage.failure)}</p>
     {/if}
 
-    <FileList files={transfer.files} hashes={transfer.hashes} />
+    <FileList files={transfer.files} />
 
     {#if isOver}
       <Button onclick={() => (transfer = null)}>Send another</Button>

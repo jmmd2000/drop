@@ -68,7 +68,7 @@
       <p>{messageForFailure(stage.failure)}</p>
     {/if}
 
-    <FileList files={transfer.files} hashes={transfer.hashes}>
+    <FileList files={transfer.files}>
       {#snippet action(index)}
         {@render saveButton(transfer?.receivedFiles[index], transfer?.files[index]?.name)}
       {/snippet}

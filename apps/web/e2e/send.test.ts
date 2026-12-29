@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Page } from "@playwright/test";
@@ -30,8 +30,6 @@ test("files that are sent from the page arrive whole at the command line", async
   commandLine.run(["receive", await pickFiles(ownerPage, [sentPath]), "--yes"]);
   await expect(sendStatus(ownerPage)).toHaveText("Sent");
   expect(await commandLine.waitForExit()).toBe(0);
-  const hash = createHash("sha256").update(content).digest("hex");
-  await expect(ownerPage.getByText(`${hash.slice(0, 4)} ${hash.slice(4, 8)}`)).toBeVisible();
   expect((await readFile(path.join(commandLine.folder, "sent (2).bin"))).equals(content)).toBe(true);
 });
 

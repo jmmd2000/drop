@@ -1,29 +1,29 @@
 :root {
   color-scheme: light;
 
-  --colour-page: #ffffff;
-  --colour-surface: #f2f2f2;
-  --colour-text: #1a1a1a;
-  --colour-text-quiet: #555555;
-  --colour-border: #767676;
-  --colour-action: #1a1a1a;
-  --colour-on-action: #ffffff;
-  --colour-focus: #0b57d0;
-  --colour-error: #b3261e;
+  --colour-page: oklch(0.995 0.001 255);
+  --colour-surface: oklch(0.968 0.004 255);
+  --colour-text: oklch(0.24 0.01 255);
+  --colour-text-quiet: oklch(0.49 0.012 255);
+  --colour-border: oklch(0.6 0.01 255);
+  --colour-action: oklch(0.5 0.17 258);
+  --colour-on-action: oklch(0.995 0.001 255);
+  --colour-focus: oklch(0.5 0.17 258);
+  --colour-error: oklch(0.5 0.17 27);
 
   --space-small: 0.5rem;
   --space-medium: 1rem;
   --space-large: 2rem;
   --space-huge: 4rem;
 
-  --font: system-ui, sans-serif;
+  --font: "Hanken Grotesk Variable", system-ui, sans-serif;
   --text-small: 0.875rem;
   --text-medium: 1rem;
-  --text-large: 1.25rem;
-  --text-title: 2rem;
+  --text-large: 1.375rem;
+  --text-title: 1.75rem;
 
-  --radius: 4px;
-  --control-height: 3rem;
+  --radius: 8px;
+  --control-height: 2.75rem;
   --content-width: 40rem;
 }
 

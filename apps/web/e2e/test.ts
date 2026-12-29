@@ -45,4 +45,15 @@ export const test = base.extend<Fixtures>({
   page: async ({ context }, use) => use(context.pages()[0] ?? (await context.newPage())),
 });
 
+/** Drops made-up files on the page. */
+export function dropFiles(page: Page, count: number): Promise<void> {
+  return page.evaluate(fileCount => {
+    const transfer = new DataTransfer();
+    for (let index = 0; index < fileCount; index++) {
+      transfer.items.add(new File(["hello"], `file ${index}.txt`));
+    }
+    document.body.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
+  }, count);
+}
+
 export { expect } from "@playwright/test";

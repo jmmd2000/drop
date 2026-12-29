@@ -46,11 +46,5 @@
   form {
     display: grid;
     gap: var(--space-medium);
-    justify-items: start;
-  }
-
-  form > :global(*) {
-    inline-size: 100%;
-    max-inline-size: 20rem;
   }
 </style>

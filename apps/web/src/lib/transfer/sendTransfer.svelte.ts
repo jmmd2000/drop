@@ -16,8 +16,6 @@ export type SendStage =
 export class SendTransfer {
   readonly files: File[];
   stage = $state.raw<SendStage>({ name: "connecting" });
-  /** The SHA-256 of each file that the receiver has confirmed, in the order of the files. */
-  hashes = $state.raw<string[]>([]);
   private readonly runner = new TransferRunner(message => this.handleMessage(message));
 
   constructor(files: File[]) {
@@ -63,8 +61,6 @@ export class SendTransfer {
         this.stage = { name: "sending", progress: event };
         return;
       case "fileFinished":
-        this.hashes = [...this.hashes, event.hash];
-        return;
       case "waitingForServer":
         return;
     }

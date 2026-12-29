@@ -18,8 +18,6 @@ export type ReceiveStage =
 export class ReceiveTransfer {
   stage = $state.raw<ReceiveStage>({ name: "connecting" });
   files = $state.raw<OfferedFile[]>([]);
-  /** The SHA-256 of each file that has arrived, in the order of the offer. */
-  hashes = $state.raw<string[]>([]);
   /** Each file that has arrived and passed its check, in the order of the offer. They stay after a later file fails. */
   receivedFiles = $state.raw<File[]>([]);
   private readonly runner = new TransferRunner(message => this.handleMessage(message));
@@ -69,11 +67,9 @@ export class ReceiveTransfer {
       case "progress":
         this.stage = { name: "receiving", progress: event };
         return;
-      case "fileFinished":
-        this.hashes = [...this.hashes, event.hash];
-        return;
       case "connected":
       case "codeReady":
+      case "fileFinished":
         return;
     }
   }

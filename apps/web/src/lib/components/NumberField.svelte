@@ -26,23 +26,24 @@
 <style>
   .field {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-small);
   }
 
   label {
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .control {
     display: flex;
     align-items: center;
     min-block-size: var(--control-height);
-    padding-inline: var(--space-medium);
+    padding-inline: 0.875rem;
     border: 1px solid var(--colour-border);
     border-radius: var(--radius);
 
     &:focus-within {
-      outline: 3px solid var(--colour-focus);
+      outline: 2px solid var(--colour-focus);
       outline-offset: 2px;
     }
   }
@@ -58,6 +59,7 @@
   }
 
   span {
+    white-space: nowrap;
     color: var(--colour-text-quiet);
   }
 </style>

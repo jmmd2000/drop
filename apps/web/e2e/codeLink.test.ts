@@ -16,6 +16,15 @@ test("a second code link works in a tab that already has the site open", async (
   await expect.poll(() => page.url()).toBe(`${SITE_URL}/`);
 });
 
+test("a code link that is opened while the page shows Send brings up Receive", async ({ ownerPage }) => {
+  await ownerPage.goto("/");
+  await expect(ownerPage.getByLabel("Choose files")).toBeAttached();
+  await expect(ownerPage.getByLabel("Code")).toBeHidden();
+  await ownerPage.evaluate(() => (location.href = "/#18-zoo-abandon"));
+  await expect(ownerPage.getByLabel("Code")).toBeVisible();
+  await expect(ownerPage.getByLabel("Code")).toHaveValue("18-zoo-abandon");
+});
+
 test("an offer that is bigger than the space on the device can't be accepted", async ({ ownerPage, openBrowser }) => {
   await ownerPage.goto("/");
   await ownerPage.getByLabel("Choose files").setInputFiles([{ name: "a.bin", mimeType: "", buffer: Buffer.alloc(5000) }]);

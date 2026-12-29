@@ -15,3 +15,9 @@
   <h2>Trust</h2>
   <p>Nobody has audited Drop. This page comes from the same server, so you are trusting whoever runs it to serve the real one.</p>
 </PageLayout>
+
+<style>
+  h2 {
+    margin-block: var(--space-small) calc(-1 * var(--space-medium));
+  }
+</style>

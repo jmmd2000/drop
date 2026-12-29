@@ -21,8 +21,10 @@
 
 <style>
   svg {
-    inline-size: 14rem;
-    max-inline-size: 100%;
+    flex: none;
+    inline-size: 12rem;
+    /* Lines the squares up with the text. The clear border blends into the page. */
+    margin: -1.125rem;
     shape-rendering: crispEdges;
   }
 

@@ -26,7 +26,7 @@
     <strong>{ENDED[invite.state]}</strong>
   {/if}
   {#if canRevoke}
-    <span class="action"><Button onclick={confirmRevoke} aria-label="Revoke the invite for {invite.label}">Revoke</Button></span>
+    <span class="action"><Button variant="secondary" onclick={confirmRevoke} aria-label="Revoke the invite for {invite.label}">Revoke</Button></span>
   {/if}
 </li>
 
@@ -40,7 +40,7 @@
   }
 
   .label {
-    font-weight: 600;
+    font-weight: 500;
     overflow-wrap: anywhere;
   }
 

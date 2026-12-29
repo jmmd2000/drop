@@ -49,8 +49,11 @@
 
   .limits {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
     gap: var(--space-medium);
+
+    @media (width >= 32rem) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
 
   form > :global(button) {

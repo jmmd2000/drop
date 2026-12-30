@@ -10,6 +10,7 @@
     "prepare": "husky",
     "dev": "pnpm --parallel --filter @drop/server --filter @drop/web dev",
     "build": "pnpm -r --if-present build",
+    "check:package": "node scripts/checkPackage.js",
     "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck",
     "lint": "eslint .",
     "format": "prettier --write . && eslint --fix .",

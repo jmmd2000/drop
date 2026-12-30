@@ -2,7 +2,8 @@
   import { formatBytes, totalSize, type OfferedFile } from "@drop/protocol/client";
   import { countFiles } from "../transfer/countFiles";
   import type { FileSaver } from "../transfer/fileSaver.svelte";
-  import Icon, { type IconName } from "./Icon.svelte";
+  import FilePicture from "./FilePicture.svelte";
+  import Icon from "./Icon.svelte";
   import SaveButton from "./SaveButton.svelte";
 
   interface Props {
@@ -11,33 +12,29 @@
     receivedFiles?: File[];
     /** Saves the received files. */
     saver?: FileSaver;
+    /** The files that this device is sending. */
+    sentFiles?: File[];
     /** How many files, from the start of the list, the other device has confirmed. */
     confirmedCount?: number;
   }
 
-  const { files, receivedFiles = [], saver, confirmedCount = 0 }: Props = $props();
+  const { files, receivedFiles = [], saver, sentFiles = [], confirmedCount = 0 }: Props = $props();
 
-  const rows = $derived(files.map(({ name, size }, index) => ({ name, size, receivedFile: receivedFiles[index], isConfirmed: index < confirmedCount })));
+  const rows = $derived(files.map(({ name, size }, index) => ({ name, size, receivedFile: receivedFiles[index], sentFile: sentFiles[index], isConfirmed: index < confirmedCount })));
 
   let list = $state<HTMLElement>();
   let listHeight = $state(0);
   /** A list that scrolls takes the focus, so that the arrow keys can scroll it. */
   const isScrollable = $derived(list !== undefined && files.length > 0 && listHeight < list.scrollHeight);
-
-  function iconFor(name: string): IconName {
-    if (/\.(avif|gif|heic|jpe?g|png|svg|webp)$/i.test(name)) return "image";
-    if (/\.(7z|gz|rar|tar|tgz|zip)$/i.test(name)) return "archive";
-    return "document";
-  }
 </script>
 
 {#if files.length > 0}
   <p class="summary"><span>{countFiles(files)}</span> <span class="total">{formatBytes(totalSize(files))}</span></p>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <ul bind:this={list} bind:clientHeight={listHeight} tabindex={isScrollable ? 0 : undefined}>
-    {#each rows as { name, size, receivedFile, isConfirmed }, index (index)}
+    {#each rows as { name, size, receivedFile, sentFile, isConfirmed }, index (index)}
       <li>
-        <span class="icon"><Icon name={iconFor(name)} /></span>
+        <FilePicture {name} file={receivedFile ?? sentFile} />
         <span class="file">
           <span class="name">{name}</span>
           <span class="size">{formatBytes(size)}</span>
@@ -87,16 +84,6 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 0.875rem;
-  }
-
-  .icon {
-    display: grid;
-    place-content: center;
-    inline-size: 2.75rem;
-    block-size: 2.75rem;
-    border-radius: 8px;
-    background: var(--colour-surface);
-    color: var(--colour-text-quiet);
   }
 
   .file {

@@ -79,6 +79,7 @@
       share={stage.name === "sending" ? progressShare(stage.progress) : null}
       showsCode={stage.name === "waiting"}
       {files}
+      sentFiles={files}
       confirmedCount={transfer.confirmedCount}
     >
       {#if stage.name === "waiting"}

@@ -20,12 +20,13 @@
     files: Pick<OfferedFile, "name" | "size">[];
     receivedFiles?: File[];
     saver?: FileSaver;
+    sentFiles?: File[];
     confirmedCount?: number;
     children?: Snippet;
     actions: Snippet;
   }
 
-  const { title, detail, isDone = false, isStopped = false, share = null, showsCode = false, files, receivedFiles, saver, confirmedCount, children, actions }: Props = $props();
+  const { title, detail, isDone = false, isStopped = false, share = null, showsCode = false, files, receivedFiles, saver, sentFiles, confirmedCount, children, actions }: Props = $props();
 
   let element: HTMLElement;
   let actionsElement: HTMLElement;
@@ -59,7 +60,7 @@
       </MainPanel>
     {/snippet}
     {#snippet side()}
-      <Card><FileList {files} {receivedFiles} {saver} {confirmedCount} /></Card>
+      <Card><FileList {files} {receivedFiles} {saver} {sentFiles} {confirmedCount} /></Card>
     {/snippet}
   </TwoPanels>
   <div class={["actions", { isStopped }]} tabindex="-1" bind:this={actionsElement}>{@render actions()}</div>

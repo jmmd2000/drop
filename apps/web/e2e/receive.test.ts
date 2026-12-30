@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Download, Page } from "@playwright/test";
+import { PNG } from "pngjs";
 import type { CommandLine } from "./commandLine";
 import { OWNER_PASSWORD } from "./site";
 import { dropFiles, expect, test } from "./test";
@@ -196,4 +197,27 @@ test("every file can be saved with one press, and one that is saved already is l
     const content = files[download.suggestedFilename() as keyof typeof files];
     expect((await readFile(await download.path())).equals(content)).toBe(true);
   }
+});
+
+test("a photo has a preview once this device has it, and a broken one keeps its icon", async ({ ownerPage, openBrowser }) => {
+  const photo = new PNG({ width: 300, height: 200 });
+  photo.data.fill(200);
+  const files = [
+    { name: "photo.png", mimeType: "image/png", buffer: PNG.sync.write(photo) },
+    { name: "broken.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a photo") },
+  ];
+  await ownerPage.goto("/");
+  await ownerPage.getByLabel("Choose files").setInputFiles(files);
+  const rowFor = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
+  await expect(rowFor(ownerPage, "photo.png").locator("canvas")).toBeVisible();
+  await expect(rowFor(ownerPage, "broken.jpg").locator("canvas")).toBeHidden();
+
+  const [page] = (await openBrowser()).pages() as [Page];
+  await page.goto(`/#${await ownerPage.getByText(CODE_PATTERN).innerText()}`);
+  const panel = receivePanel(page);
+  await expect(panel.stage).toHaveText("Accept these files?");
+  await expect(rowFor(page, "photo.png").locator("canvas")).toBeHidden();
+  await panel.press("Accept");
+  await expect(rowFor(page, "photo.png").locator("canvas")).toBeVisible();
+  await expect(rowFor(page, "broken.jpg").locator("canvas")).toBeHidden();
 });

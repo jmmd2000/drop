@@ -78,7 +78,7 @@ test("files from the command line can be accepted and saved with no account", as
 test("a file goes from one browser to another", async ({ ownerPage, openBrowser }) => {
   const content = randomBytes(2_000_000);
   await ownerPage.goto("/");
-  await ownerPage.getByLabel("Choose files").setInputFiles([{ name: "from browser.bin", mimeType: "", buffer: content }]);
+  await ownerPage.getByLabel("Choose files").setInputFiles([{ name: "from-browser.bin", mimeType: "", buffer: content }]);
   const code = await ownerPage.getByText(CODE_PATTERN).innerText();
 
   const [page] = (await openBrowser()).pages() as [Page];
@@ -88,7 +88,7 @@ test("a file goes from one browser to another", async ({ ownerPage, openBrowser 
   await panel.press("Accept");
   await expect(panel.stage).toHaveText("Received");
   await expect(ownerPage.getByRole("region", { name: "Send" }).getByRole("heading")).toHaveText("Sent");
-  expect((await panel.save("from browser.bin")).equals(content)).toBe(true);
+  expect((await panel.save("from-browser.bin")).equals(content)).toBe(true);
 });
 
 test("a declined offer moves nothing, and the sender hears it", async ({ page, commandLine }) => {

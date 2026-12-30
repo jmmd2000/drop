@@ -45,7 +45,8 @@ test("an offer that is bigger than the space on the device can't be accepted", a
   const code = await sendFile(ownerPage);
   const receiver = await openBrowser();
   await receiver.addInitScript(() => {
-    navigator.storage.estimate = async () => ({ quota: 10_000, usage: 6000 });
+    // WebKit can throw away the object at navigator.storage and make a new one, which would lose a change made to it.
+    StorageManager.prototype.estimate = async () => ({ quota: 10_000, usage: 6000 });
   });
   const page = receiver.pages()[0] ?? (await receiver.newPage());
   await page.goto(`/#${code}`);
@@ -59,7 +60,7 @@ test("a private window that can't save says so, and the code still works", async
   const code = await sendFile(ownerPage);
   const [page] = (await openBrowser()).pages() as [Page];
   await page.addInitScript(() => {
-    navigator.storage.getDirectory = () => Promise.reject(new DOMException("Not allowed", "SecurityError"));
+    StorageManager.prototype.getDirectory = () => Promise.reject(new DOMException("Not allowed", "SecurityError"));
   });
   await page.goto(`/#${code}`);
   await expect(page.getByText("This private window can't save files.")).toBeVisible();

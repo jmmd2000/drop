@@ -41,6 +41,6 @@
   .isSaved > :global(button:is(*, :hover):not(:disabled)) {
     border-color: transparent;
     background: none;
-    color: var(--colour-action);
+    color: var(--colour-link);
   }
 </style>

@@ -44,14 +44,14 @@ test("a guest opens an invite, sends, and sees how many sends are left", async (
   const link = await createInvite(ownerPage, { name, sends: 1 });
   const [guestPage] = (await openBrowser()).pages() as [Page];
   await guestPage.goto(link);
-  await expect(guestPage.getByText("1 send left, up to 5.4 GB each.")).toBeVisible();
+  await expect(guestPage.getByText("1 send left, up to 5.4 GB each")).toBeVisible();
   expect(guestPage.url()).toBe(`${SITE_URL}/`);
   await expect(guestPage.getByRole("link", { name: "Invites" })).toHaveCount(0);
 
   await guestPage.getByLabel("Choose files").setInputFiles([{ name: "a.txt", mimeType: "", buffer: Buffer.from("hello") }]);
   commandLine.run(["receive", await guestPage.getByText(CODE_PATTERN).innerText(), "--yes"]);
   await expect(guestPage.getByRole("region", { name: "Send" }).getByRole("heading")).toHaveText("Sent");
-  await guestPage.getByRole("button", { name: "Send another" }).click();
+  await guestPage.getByRole("button", { name: "Send more" }).click();
   await expect(guestPage.getByText("Your invite has no sends left.")).toBeVisible();
 
   await ownerPage.reload();

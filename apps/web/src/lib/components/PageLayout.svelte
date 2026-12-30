@@ -4,16 +4,12 @@
   import Mark from "./Mark.svelte";
 
   interface Props {
-    /** The page's heading, which is also in the browser's tab. */
+    /** What the browser's tab says. */
     title: string;
-    /** The title is still read aloud. */
-    isTitleHidden?: boolean;
-    /** How much of the mark in the header is filled, from 0 to 1. */
-    markFilled?: number;
     children: Snippet;
   }
 
-  const { title, isTitleHidden = false, markFilled = 1, children }: Props = $props();
+  const { title, children }: Props = $props();
 </script>
 
 <svelte:head>
@@ -22,7 +18,7 @@
 
 <div class="layout">
   <header>
-    <a class="home" href="/"><Mark filled={markFilled} />Drop</a>
+    <a class="home" href="/"><Mark />Drop</a>
     <nav>
       {#await whoAmIAtLoad then { role }}
         {#if role === "owner"}
@@ -33,10 +29,7 @@
       {/await}
     </nav>
   </header>
-  <main>
-    <h1 class={{ "visually-hidden": isTitleHidden }}>{title}</h1>
-    {@render children()}
-  </main>
+  <main>{@render children()}</main>
 </div>
 
 <style>
@@ -44,17 +37,24 @@
     display: flex;
     flex-direction: column;
     min-block-size: 100dvh;
+
+    /* A long list then scrolls in its own card. A low window scrolls the whole page. */
+    @media (width >= 56rem) and (height >= 36rem) {
+      block-size: 100dvh;
+    }
   }
 
   header {
     display: flex;
+    flex: none;
     justify-content: space-between;
     align-items: center;
-    min-block-size: 4rem;
-    padding-inline: var(--space-medium);
+    min-block-size: 3.75rem;
+    padding-inline: 1.125rem;
 
-    @media (width >= 40rem) {
-      padding-inline: var(--space-large);
+    @media (width >= 56rem) {
+      min-block-size: 4.25rem;
+      padding-inline: 1.75rem;
     }
   }
 
@@ -62,21 +62,22 @@
     display: flex;
     gap: var(--space-medium);
 
-    @media (width >= 40rem) {
-      gap: 1.5rem;
+    @media (width >= 56rem) {
+      gap: 1.75rem;
     }
   }
 
   a {
     display: flex;
     align-items: center;
-    min-block-size: var(--control-height);
+    min-block-size: 2.75rem;
     text-decoration: none;
   }
 
   nav a {
     color: var(--colour-text-quiet);
     font-size: 0.9375rem;
+    font-weight: 500;
     transition: color 150ms;
 
     &:hover {
@@ -85,23 +86,23 @@
   }
 
   .home {
-    gap: var(--space-small);
-    font-size: 1.125rem;
-    font-weight: 600;
+    gap: 0.625rem;
+    color: var(--colour-text);
+    font-size: 1.25rem;
+    letter-spacing: -0.02em;
   }
 
   main {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 1.5rem;
-    inline-size: 100%;
-    max-inline-size: calc(var(--content-width) + 2 * var(--space-medium));
-    margin-inline: auto;
-    padding: var(--space-medium);
+    gap: 0.75rem;
+    min-block-size: 0;
+    padding: 0 0.75rem 0.75rem;
 
-    @media (width >= 40rem) {
-      padding-block: 3rem;
+    @media (width >= 56rem) {
+      gap: var(--space-medium);
+      padding: 0 var(--space-large) var(--space-large);
     }
   }
 </style>

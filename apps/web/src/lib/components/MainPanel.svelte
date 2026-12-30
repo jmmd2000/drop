@@ -1,0 +1,120 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import PanelMark from "./PanelMark.svelte";
+
+  interface Props {
+    title: string;
+    /** The title is still read aloud. */
+    isTitleHidden?: boolean;
+    detail?: string;
+    headingLevel?: 1 | 2;
+    /** Something ended or is in the way, so the panel loses its colour. */
+    isStopped?: boolean;
+    /** Where the mark goes when there is little width. None leaves it out at every width. */
+    markPlace?: "bottom" | "top" | "none";
+    /** How much of the mark is filled, from 0 to 1. */
+    markFilled?: number;
+    isTicked?: boolean;
+    children?: Snippet;
+  }
+
+  const { title, isTitleHidden = false, detail, headingLevel = 1, isStopped = false, markPlace = "bottom", markFilled = 0, isTicked = false, children }: Props = $props();
+</script>
+
+<div class={["panel", "on-panel", { isStopped }]}>
+  {#if markPlace !== "none"}
+    <div class={["mark", markPlace]}><PanelMark filled={markFilled} {isTicked} /></div>
+  {/if}
+  <svelte:element this={`h${headingLevel}`} class={{ "visually-hidden": isTitleHidden }}>{title}</svelte:element>
+  {#if detail}
+    <p class="detail">{detail}</p>
+  {/if}
+  {@render children?.()}
+</div>
+
+<style>
+  .panel {
+    --mark-empty: var(--colour-panel-mark);
+    --mark-filled: var(--colour-panel-mark-filled);
+
+    position: relative;
+    container-type: inline-size;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-block-size: 22rem;
+    padding: var(--space-panel);
+    border-radius: var(--radius-panel);
+    background: var(--colour-panel);
+    transition: background-color 300ms;
+
+    & > :global(*) {
+      position: relative;
+    }
+
+    &.isStopped {
+      --mark-empty: var(--colour-panel-stopped-mark);
+      --mark-filled: var(--colour-panel-stopped-mark-filled);
+      --colour-on-action: oklch(0.25 0.02 262);
+
+      background: var(--colour-panel-stopped);
+    }
+  }
+
+  h1,
+  h2 {
+    max-inline-size: 9em;
+  }
+
+  .detail {
+    max-inline-size: 17em;
+    margin-block-start: 0.625rem;
+
+    .visually-hidden + & {
+      margin-block-start: 0;
+    }
+
+    color: var(--colour-text-quiet);
+    text-wrap: balance;
+  }
+
+  .panel > .mark {
+    position: absolute;
+    inset-block-end: var(--space-panel);
+    inset-inline-end: var(--space-panel);
+    block-size: min(25rem, 54cqi, 100% - 2 * var(--space-panel));
+    aspect-ratio: 16 / 18;
+  }
+
+  /* Leaves room for the buttons beside it. */
+  @container (width < 20rem) {
+    .panel > .mark {
+      block-size: 44cqi;
+    }
+  }
+
+  .panel > .top {
+    @media (width < 56rem) {
+      inset-block: var(--space-panel) auto;
+      block-size: 8.25rem;
+    }
+  }
+
+  @media (56rem <= width < 70rem) {
+    .panel > .mark {
+      block-size: min(44cqi, 100% - 2 * var(--space-panel));
+    }
+  }
+
+  @media (width >= 56rem) {
+    h1,
+    h2 {
+      max-inline-size: 7.6em;
+    }
+
+    .detail {
+      max-inline-size: 13em;
+      font-size: var(--text-large);
+    }
+  }
+</style>

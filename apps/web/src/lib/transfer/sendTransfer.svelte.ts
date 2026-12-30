@@ -16,6 +16,8 @@ export type SendStage =
 export class SendTransfer {
   readonly files: File[];
   stage = $state.raw<SendStage>({ name: "connecting" });
+  /** How many files, from the first one, the receiver has whole. */
+  confirmedCount = $state(0);
   private readonly runner = new TransferRunner(message => this.handleMessage(message));
 
   constructor(files: File[]) {
@@ -61,6 +63,8 @@ export class SendTransfer {
         this.stage = { name: "sending", progress: event };
         return;
       case "fileFinished":
+        this.confirmedCount += 1;
+        return;
       case "waitingForServer":
         return;
     }

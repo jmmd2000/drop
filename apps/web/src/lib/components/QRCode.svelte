@@ -22,10 +22,13 @@
 <style>
   svg {
     flex: none;
-    inline-size: 12rem;
-    /* Lines the squares up with the text. The clear border blends into the page. */
-    margin: -1.125rem;
+    inline-size: 10.5rem;
+    border-radius: 14px;
     shape-rendering: crispEdges;
+
+    @media (width >= 56rem) {
+      inline-size: 14.5rem;
+    }
   }
 
   /* Always dark on light, because some scanners can't read the opposite. */

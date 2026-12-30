@@ -4,29 +4,32 @@
   import { canStoreFiles, hasSpaceFor } from "../storage/privateStorage";
   import { clearTabStorage, prepareTabStorage } from "../storage/tabStorage";
   import { describeCodeProblem } from "../transfer/codeProblems";
-  import { countFiles } from "../transfer/countFiles";
   import { messageForFailure } from "../transfer/failureMessages";
+  import { progressShare } from "../transfer/progressShare";
   import { ReceiveTransfer, type ReceiveStage } from "../transfer/receiveTransfer.svelte";
   import Button from "./Button.svelte";
-  import FileList from "./FileList.svelte";
-  import ProgressBar from "./ProgressBar.svelte";
+  import Card from "./Card.svelte";
+  import MainPanel from "./MainPanel.svelte";
   import StageAnnouncement from "./StageAnnouncement.svelte";
   import TextField from "./TextField.svelte";
+  import TransferProgress from "./TransferProgress.svelte";
   import TransferStage from "./TransferStage.svelte";
 
   interface Props {
     /** The receive that is on the page. */
     transfer: ReceiveTransfer | null;
-    /** Called when a second link is opened in this tab. */
-    onlink: () => void;
+    /** Receiving is all that this person can do, so it gets the large panel. */
+    isMain?: boolean;
   }
 
-  let { transfer = $bindable(), onlink }: Props = $props();
+  let { transfer = $bindable(), isMain = false }: Props = $props();
 
   let code = $state(takeSecretFromAddress() ?? "");
   let problem = $state<string | null>(null);
   const stage = $derived(transfer?.stage ?? null);
   const files = $derived(transfer?.files ?? []);
+  /** Null until the offer has been checked. */
+  let hasSpace = $state<boolean | null>(null);
 
   let section: HTMLElement;
 
@@ -39,48 +42,53 @@
     if (linkedCode && !transfer) {
       code = linkedCode;
       problem = null;
-      onlink();
     }
   }
 
-  const STATUS: Record<Exclude<ReceiveStage["name"], "offered">, string> = {
+  const STATUS: Record<ReceiveStage["name"], string> = {
     connecting: "Connecting",
     waitingForServer: "Waiting for the server",
+    offered: "Accept these files?",
     receiving: "Receiving",
     finished: "Received",
     declined: "Declined",
     failed: "Not received",
   };
 
-  function titleOf(current: ReceiveStage): string {
-    return current.name === "offered" ? `Accept ${countFiles(files)}?` : STATUS[current.name];
-  }
+  const isTooBig = $derived(stage?.name === "offered" && hasSpace === false);
 
   function describeStage(current: ReceiveStage): string | undefined {
     switch (current.name) {
       case "waitingForServer":
         return "The server is busy. Your code still works, and this page keeps trying.";
       case "offered":
-        return formatBytes(totalSize(files));
-      case "finished":
-        return `${countFiles(files)}, ${formatBytes(totalSize(files))}`;
+        return isTooBig ? `These files need ${formatBytes(totalSize(files))} on this device.` : undefined;
       case "failed":
         return messageForFailure(current.failure);
       case "connecting":
       case "receiving":
+      case "finished":
       case "declined":
         return undefined;
     }
   }
 
-  const title = $derived(stage ? titleOf(stage) : undefined);
+  const title = $derived.by(() => {
+    if (!stage) return undefined;
+    return isTooBig ? "Not enough space" : STATUS[stage.name];
+  });
   const detail = $derived(stage ? describeStage(stage) : undefined);
+
+  $effect(() => {
+    if (stage?.name === "offered") void hasSpaceFor(totalSize(files)).then(answer => (hasSpace = answer));
+  });
 
   async function start(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     problem = describeCodeProblem(code);
     if (problem) return;
     await storageReady;
+    hasSpace = null;
     transfer = new ReceiveTransfer(code);
   }
 
@@ -94,52 +102,75 @@
 
 <svelte:window onhashchange={fillCodeFromLink} />
 
-<section aria-label="Receive" tabindex="-1" bind:this={section}>
+<section class={{ isLarge: isMain || transfer }} aria-label="Receive" tabindex="-1" bind:this={section}>
   <StageAnnouncement {title} {detail} />
   {#if transfer && stage && title}
-    <TransferStage {title} {detail} isDone={stage.name === "finished"}>
+    <TransferStage
+      {title}
+      {detail}
+      isDone={stage.name === "finished"}
+      isStopped={stage.name === "failed" || stage.name === "declined" || isTooBig}
+      share={stage.name === "receiving" ? progressShare(stage.progress) : null}
+      {files}
+      receivedFiles={transfer.receivedFiles}
+    >
       {#if stage.name === "receiving"}
-        <ProgressBar label="Receiving" progress={stage.progress} />
+        <TransferProgress label="Receiving" progress={stage.progress} />
       {/if}
-
-      <FileList {files} receivedFiles={transfer.receivedFiles} />
 
       {#snippet actions()}
         {#if stage.name === "offered"}
-          {#await hasSpaceFor(totalSize(files)) then hasSpace}
-            {#if hasSpace}
-              <Button onclick={() => transfer?.answer(true)}>Accept</Button>
-            {:else}
-              <p>There isn't enough space on this device for these files.</p>
-            {/if}
+          {#if hasSpace}
+            <Button onclick={() => transfer?.answer(true)}>Accept</Button>
+          {/if}
+          {#if hasSpace !== null}
             <Button variant="secondary" onclick={() => transfer?.answer(false)}>Decline</Button>
-          {/await}
+          {/if}
         {:else if stage.name === "finished" || stage.name === "declined" || stage.name === "failed"}
-          <Button variant="secondary" onclick={startAgain}>Receive another</Button>
+          <Button variant="secondary" onclick={startAgain}>Receive more</Button>
         {:else}
           <Button variant="secondary" onclick={() => transfer?.cancel()}>Cancel</Button>
         {/if}
       {/snippet}
     </TransferStage>
+  {:else if isMain}
+    <MainPanel headingLevel={2} title="Receive" markPlace="top">{@render codeForm()}</MainPanel>
   {:else}
-    {#await canStore then isPossible}
-      {#if isPossible}
-        <form onsubmit={start}>
-          <TextField label="Code" bind:value={code} error={problem} placeholder="75-rib-security" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go">
-            <Button type="submit">Receive</Button>
-          </TextField>
-        </form>
-      {:else}
-        <p>This private window can't save files. Open the page in a normal window to receive.</p>
-      {/if}
-    {/await}
+    <Card isStrip>
+      <h2>Receive</h2>
+      {@render codeForm()}
+    </Card>
   {/if}
 </section>
 
+{#snippet codeForm()}
+  {#await canStore then isPossible}
+    {#if isPossible}
+      <form onsubmit={start}>
+        <TextField label="Code" bind:value={code} error={problem} placeholder="75-rib-security" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go">
+          <Button type="submit">Receive</Button>
+        </TextField>
+      </form>
+    {:else}
+      <p>This private window can't save files. Open the page in a normal window to receive.</p>
+    {/if}
+  {/await}
+{/snippet}
+
 <style>
-  section {
+  .isLarge {
     display: flex;
     flex: 1;
     flex-direction: column;
+    min-block-size: 0;
+  }
+
+  form {
+    inline-size: 100%;
+    max-inline-size: 30rem;
+
+    .isLarge & {
+      margin-block-start: auto;
+    }
   }
 </style>

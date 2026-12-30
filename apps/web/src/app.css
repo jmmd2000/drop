@@ -1,36 +1,73 @@
 :root {
   color-scheme: light;
 
-  --colour-page: oklch(0.995 0.001 255);
-  --colour-surface: oklch(0.968 0.004 255);
-  --colour-text: oklch(0.24 0.01 255);
-  --colour-text-quiet: oklch(0.49 0.012 255);
-  --colour-tint: oklch(0.945 0.03 258);
-  --colour-track: oklch(0.94 0.005 255);
-  --colour-line: oklch(0.84 0.008 255);
-  --colour-border: oklch(0.6 0.01 255);
-  --colour-action: oklch(0.5 0.17 258);
-  --colour-action-hover: oklch(0.44 0.17 258);
-  --colour-on-action: oklch(0.995 0.001 255);
-  --colour-focus: oklch(0.5 0.17 258);
-  --colour-error: oklch(0.5 0.17 27);
+  --colour-page: oklch(0.955 0.006 262);
+  --colour-card: oklch(0.995 0.001 262);
+  --colour-surface: oklch(0.94 0.012 262);
+  --colour-text: oklch(0.21 0.02 262);
+  --colour-text-quiet: oklch(0.47 0.02 262);
+  --colour-border: oklch(0.62 0.015 262);
+  --colour-link: oklch(0.47 0.195 262);
+  --colour-action: oklch(0.47 0.195 262);
+  --colour-action-hover: oklch(0.425 0.185 262);
+  --colour-on-action: oklch(0.99 0.003 262);
+  --colour-field: oklch(0.995 0.001 262);
+  --colour-field-text: oklch(0.21 0.02 262);
+  --colour-field-quiet: oklch(0.47 0.02 262);
+  --colour-focus: oklch(0.47 0.195 262);
+  --colour-error: oklch(0.5 0.18 27);
+
+  --colour-panel: oklch(0.47 0.195 262);
+  --colour-panel-mark: oklch(0.425 0.185 262);
+  --colour-panel-mark-filled: oklch(0.62 0.19 262);
+  --colour-panel-stopped: oklch(0.3 0.025 262);
+  --colour-panel-stopped-mark: oklch(0.265 0.025 262);
+  --colour-panel-stopped-mark-filled: oklch(0.36 0.03 262);
 
   --space-small: 0.5rem;
   --space-medium: 1rem;
-  --space-large: 2rem;
-  --space-huge: 4rem;
+  --space-large: 1.5rem;
+  --space-panel: 1.375rem;
 
   --font: "Hanken Grotesk Variable", system-ui, sans-serif;
   --text-small: 0.875rem;
   --text-medium: 1rem;
-  --text-large: 1.375rem;
-  --text-title: 1.75rem;
+  --text-large: 1.125rem;
+  --text-title: 2.125rem;
+  --text-code: 2.5rem;
+  --text-percent: 7rem;
 
-  --radius: 8px;
-  --control-height: 2.75rem;
-  --content-width: 30rem;
+  --radius: 10px;
+  --radius-panel: 16px;
+  --control-height: 3rem;
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  @media (width >= 56rem) {
+    --space-panel: 2.25rem;
+    --text-title: 2.5rem;
+    --text-code: 3.75rem;
+    --text-percent: 9.25rem;
+  }
+}
+
+/* Anything on a coloured panel takes its colours from here, so the same controls work on it. */
+.on-panel {
+  --colour-text: oklch(0.99 0.003 262);
+  --colour-text-quiet: oklch(0.94 0.03 262);
+  --colour-surface: oklch(0.99 0 0 / 0.12);
+  --colour-border: oklch(0.99 0 0 / 0.5);
+  --colour-link: oklch(0.99 0.003 262);
+  --colour-action: oklch(0.99 0.003 262);
+  --colour-action-hover: oklch(0.94 0.03 262);
+  --colour-on-action: oklch(0.4 0.19 262);
+  --colour-focus: oklch(0.99 0.003 262);
+  --colour-error: oklch(0.99 0.003 262);
+  --colour-field: oklch(0.99 0.003 262);
+  --colour-field-text: oklch(0.21 0.02 262);
+  --colour-field-quiet: oklch(0.47 0.02 262);
+
+  color: var(--colour-text);
 }
 
 *,
@@ -54,25 +91,24 @@ p {
   margin: 0;
 }
 
-h1 {
+h1,
+h2 {
   font-size: var(--text-title);
   font-weight: 600;
-  line-height: 1.2;
-}
-
-h2 {
-  font-size: var(--text-large);
-  font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
 }
 
 a {
-  color: inherit;
+  color: var(--colour-link);
+  font-weight: 600;
+  text-underline-offset: 3px;
 }
 
 :focus-visible {
   outline: 2px solid var(--colour-focus);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
 /* These only take the focus from a script, so a ring would point at nothing that can be pressed. */

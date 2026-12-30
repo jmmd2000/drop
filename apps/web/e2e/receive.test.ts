@@ -63,7 +63,7 @@ test("files from the command line can be accepted and saved with no account", as
   const panel = receivePanel(page);
   await panel.enterCode(code.replaceAll("-", " ").toUpperCase());
 
-  await expect(panel.stage).toHaveText("Accept 2 files?");
+  await expect(panel.stage).toHaveText("Accept these files?");
   await expect(page.getByRole("listitem").filter({ hasText: "photo.jpg" })).toContainText("3.0 MB");
   expect(await listStoredFiles(page)).toEqual([]);
 
@@ -160,7 +160,7 @@ test("the next transfer clears the files of the last one", async ({ page, comman
   await panel.press("Accept");
   await expect(panel.stage).toHaveText("Received");
   expect(await listStoredFiles(page)).toHaveLength(1);
-  await panel.press("Receive another");
+  await panel.press("Receive more");
   await expect(page.getByLabel("Code")).toBeVisible();
   await expect.poll(() => listStoredFiles(page)).toEqual([]);
 });
@@ -170,11 +170,10 @@ test("files that are dropped on the page during a receive are not sent", async (
   await ownerPage.goto(`/#${code}`);
   const panel = receivePanel(ownerPage);
   await panel.press("Receive");
-  await expect(panel.stage).toHaveText("Accept 1 file?");
+  await expect(panel.stage).toHaveText("Accept these files?");
   await dropFiles(ownerPage, 1);
   await panel.press("Accept");
   await expect(panel.stage).toHaveText("Received");
-  await panel.press("Receive another");
-  await ownerPage.getByRole("button", { name: "Send", exact: true }).click();
+  await panel.press("Receive more");
   await expect(ownerPage.getByLabel("Choose files")).toBeAttached();
 });

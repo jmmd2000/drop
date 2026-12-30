@@ -1,6 +1,7 @@
 <script lang="ts">
   import { signIn, type APIFailure } from "../lib/api";
   import Button from "../lib/components/Button.svelte";
+  import MainPanel from "../lib/components/MainPanel.svelte";
   import PageLayout from "../lib/components/PageLayout.svelte";
   import SignOutButton from "../lib/components/SignOutButton.svelte";
   import TextField from "../lib/components/TextField.svelte";
@@ -31,20 +32,25 @@
 <PageLayout title="Sign in">
   {#await whoAmIAtLoad then { role }}
     {#if role === "owner"}
-      <p>You are signed in.</p>
-      <div><SignOutButton /></div>
+      <MainPanel title="Sign out" detail="You are signed in on this device.">
+        <div><SignOutButton /></div>
+      </MainPanel>
     {:else}
-      <form onsubmit={submit}>
-        <TextField label="Password" type="password" autocomplete="current-password" required bind:value={password} {error} />
-        <Button type="submit" disabled={isSending}>Sign in</Button>
-      </form>
+      <MainPanel title="Sign in" markPlace="top">
+        <form onsubmit={submit}>
+          <TextField label="Password" type="password" autocomplete="current-password" required bind:value={password} {error}>
+            <Button type="submit" disabled={isSending}>Sign in</Button>
+          </TextField>
+        </form>
+      </MainPanel>
     {/if}
   {/await}
 </PageLayout>
 
 <style>
-  form {
-    display: grid;
-    gap: var(--space-medium);
+  form,
+  div {
+    max-inline-size: 30rem;
+    margin-block-start: auto;
   }
 </style>

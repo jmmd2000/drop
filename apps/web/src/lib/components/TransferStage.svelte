@@ -1,20 +1,38 @@
 <script lang="ts">
+  import type { OfferedFile } from "@drop/protocol/client";
   import type { Snippet } from "svelte";
-  import DoneTick from "./DoneTick.svelte";
+  import Card from "./Card.svelte";
+  import FileList from "./FileList.svelte";
+  import MainPanel from "./MainPanel.svelte";
+  import TwoPanels from "./TwoPanels.svelte";
 
   interface Props {
     /** The stage's heading. A new title is a new stage. */
     title: string;
     detail?: string;
     isDone?: boolean;
-    children: Snippet;
+    isStopped?: boolean;
+    /** How much has moved, from 0 to 1. Null when nothing is moving. */
+    share?: number | null;
+    /** The code takes the place of the title and the mark. */
+    showsCode?: boolean;
+    files: Pick<OfferedFile, "name" | "size">[];
+    receivedFiles?: File[];
+    confirmedCount?: number;
+    children?: Snippet;
     actions: Snippet;
   }
 
-  const { title, detail, isDone = false, children, actions }: Props = $props();
+  const { title, detail, isDone = false, isStopped = false, share = null, showsCode = false, files, receivedFiles, confirmedCount, children, actions }: Props = $props();
 
   let element: HTMLElement;
   let actionsElement: HTMLElement;
+
+  const isMoving = $derived(share !== null);
+  const markPlace = $derived.by(() => {
+    if (showsCode) return "none";
+    return isMoving ? "top" : "bottom";
+  });
 
   /** Progress gives the title again many times, and only a different one is a new stage. */
   const stageTitle = $derived(title);
@@ -22,13 +40,7 @@
   /** Fades a new stage in. */
   $effect(() => {
     if (!stageTitle || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    element.animate(
-      [
-        { opacity: 0, transform: "translateY(4px)" },
-        { opacity: 1, transform: "none" },
-      ],
-      { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
-    );
+    element.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 250, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
   });
 
   /** A stage takes the last one's buttons away. If the focus was on one, Tab goes on from the new ones. */
@@ -37,55 +49,87 @@
   });
 </script>
 
-<div class="stage" bind:this={element}>
-  <div class="summary">
-    {#if isDone}
-      <DoneTick />
-    {/if}
-    <div>
-      <h2>{title}</h2>
-      {#if detail}
-        <p>{detail}</p>
-      {/if}
-    </div>
-  </div>
-  {@render children()}
-  <div class="actions" tabindex="-1" bind:this={actionsElement}>{@render actions()}</div>
+<div class={["stage", { showsCode }]} bind:this={element}>
+  <TwoPanels>
+    {#snippet main()}
+      <MainPanel headingLevel={2} {title} isTitleHidden={showsCode} {detail} {isStopped} {markPlace} markFilled={isDone ? 1 : (share ?? 0)} isTicked={isDone}>
+        <div class="content">{@render children?.()}</div>
+      </MainPanel>
+    {/snippet}
+    {#snippet side()}
+      <Card><FileList {files} {receivedFiles} {confirmedCount} /></Card>
+    {/snippet}
+  </TwoPanels>
+  <div class={["actions", { isStopped }]} tabindex="-1" bind:this={actionsElement}>{@render actions()}</div>
 </div>
 
 <style>
   .stage {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 1.5rem;
+    min-block-size: 0;
   }
 
-  .summary {
+  .content {
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
+    flex: 1;
+    flex-direction: column;
   }
 
-  p {
-    color: var(--colour-text-quiet);
-    font-variant-numeric: tabular-nums;
+  .actions {
+    display: flex;
+    gap: var(--space-small);
   }
 
   /* A long list scrolls behind the actions, so they stay in reach. */
-  .actions {
-    position: sticky;
-    inset-block-end: 0;
-    display: flex;
-    gap: var(--space-small);
-    padding-block: var(--space-medium);
-    background: var(--colour-page);
-
-    @media (width < 40rem) {
-      margin-block: auto calc(-1 * var(--space-medium));
+  @media (width < 56rem) {
+    .actions {
+      position: sticky;
+      inset-block-end: 0;
+      margin-block-end: -0.75rem;
+      padding-block: 0.75rem;
+      background: var(--colour-page);
 
       & > :global(button) {
         flex: 1;
+      }
+    }
+  }
+
+  /* The actions sit on the coloured panel. */
+  @media (width >= 56rem) {
+    .content {
+      padding-block-end: calc(var(--control-height) + 1.75rem);
+    }
+
+    .actions {
+      --colour-text: oklch(0.99 0.003 262);
+      --colour-surface: oklch(0.99 0 0 / 0.12);
+      --colour-border: oklch(0.99 0 0 / 0.5);
+      --colour-action: oklch(0.99 0.003 262);
+      --colour-action-hover: oklch(0.94 0.03 262);
+      --colour-on-action: oklch(0.4 0.19 262);
+      --colour-focus: oklch(0.99 0.003 262);
+
+      position: absolute;
+      inset-block-end: var(--space-panel);
+      inset-inline-start: var(--space-panel);
+
+      &.isStopped {
+        --colour-on-action: oklch(0.25 0.02 262);
+      }
+    }
+
+    /* Beside the QR code, under the button that copies the link. */
+    .showsCode {
+      .content {
+        padding-block-end: 0;
+      }
+
+      .actions {
+        inset-inline-start: calc(var(--space-panel) + 16rem);
       }
     }
   }

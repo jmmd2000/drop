@@ -26,15 +26,15 @@ test("a receive works with the keyboard alone, and each stage is read aloud once
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Accept" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(announcement).toHaveText("Received, 1 file, 5 B");
+  await expect(announcement).toHaveText("Received");
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Receive another" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Receive more" })).toBeFocused();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Code")).toBeFocused();
 
   const announced = await page.evaluate(() => (window as unknown as { announced: string[] }).announced);
-  expect(announced).toEqual(["Connecting", "Accept 1 file?, 5 B", "Receiving", "Received, 1 file, 5 B", ""]);
+  expect(announced).toEqual(["Connecting", "Accept these files?", "Receiving", "Received", ""]);
 });
 
 test("nothing moves when the device asks for less motion", async ({ ownerPage }) => {
@@ -50,8 +50,6 @@ test("nothing moves when the device asks for less motion", async ({ ownerPage })
     for (const type of ["animationstart", "transitionrun"]) document.addEventListener(type, () => started.push(type), true);
   });
   await ownerPage.goto("/");
-  await ownerPage.getByRole("button", { name: "Receive" }).first().click();
-  await ownerPage.getByRole("button", { name: "Send", exact: true }).click();
   await ownerPage.getByLabel("Choose files").setInputFiles([SMALL_FILE]);
   await expect(ownerPage.getByText(CODE_PATTERN)).toBeVisible();
   expect(await ownerPage.evaluate(() => (window as unknown as { started: string[] }).started)).toEqual([]);

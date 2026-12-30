@@ -41,10 +41,12 @@
     padding-inline: 0.875rem;
     border: 1px solid var(--colour-border);
     border-radius: var(--radius);
+    background: var(--colour-field);
+    color: var(--colour-field-text);
 
     &:focus-within {
       outline: 2px solid var(--colour-focus);
-      outline-offset: 2px;
+      outline-offset: 3px;
     }
   }
 
@@ -60,6 +62,6 @@
 
   span {
     white-space: nowrap;
-    color: var(--colour-text-quiet);
+    color: var(--colour-field-quiet);
   }
 </style>

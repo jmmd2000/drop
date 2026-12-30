@@ -45,13 +45,16 @@
   form {
     display: grid;
     gap: var(--space-medium);
+    max-inline-size: 34rem;
+    margin-block-start: auto;
+    padding-block-start: var(--space-large);
   }
 
   .limits {
     display: grid;
     gap: var(--space-medium);
 
-    @media (width >= 32rem) {
+    @media (width >= 40rem) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }

@@ -16,15 +16,6 @@ test("a second code link works in a tab that already has the site open", async (
   await expect.poll(() => page.url()).toBe(`${SITE_URL}/`);
 });
 
-test("a code link that is opened while the page shows Send brings up Receive", async ({ ownerPage }) => {
-  await ownerPage.goto("/");
-  await expect(ownerPage.getByLabel("Choose files")).toBeAttached();
-  await expect(ownerPage.getByLabel("Code")).toBeHidden();
-  await ownerPage.evaluate(() => (location.href = "/#18-zoo-abandon"));
-  await expect(ownerPage.getByLabel("Code")).toBeVisible();
-  await expect(ownerPage.getByLabel("Code")).toHaveValue("18-zoo-abandon");
-});
-
 test("an offer that is bigger than the space on the device can't be accepted", async ({ ownerPage, openBrowser }) => {
   await ownerPage.goto("/");
   await ownerPage.getByLabel("Choose files").setInputFiles([{ name: "a.bin", mimeType: "", buffer: Buffer.alloc(5000) }]);
@@ -37,7 +28,7 @@ test("an offer that is bigger than the space on the device can't be accepted", a
   const page = receiver.pages()[0] ?? (await receiver.newPage());
   await page.goto(`/#${code}`);
   await page.getByRole("button", { name: "Receive" }).click();
-  await expect(page.getByText("There isn't enough space")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Not enough space" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Accept" })).toHaveCount(0);
   await page.getByRole("button", { name: "Decline" }).click();
   await expect(ownerPage.getByText("The other person said no.", { exact: true })).toBeVisible();
@@ -57,6 +48,6 @@ test("an address that isn't secure says that it needs to be", async ({ page }) =
   const ownAddress = addresses.find(entry => entry.family === "IPv4" && !entry.internal)?.address;
   test.skip(!ownAddress, "This computer has no network address");
   await page.goto(`http://${ownAddress}:${new URL(SITE_URL).port}/`);
-  await expect(page.getByText("Drop needs a secure address.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Drop needs a secure address" })).toBeVisible();
   await expect(page.getByLabel("Code")).toHaveCount(0);
 });

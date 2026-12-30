@@ -29,7 +29,7 @@
   .field {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-small);
+    gap: 0.375rem;
   }
 
   label {
@@ -38,22 +38,26 @@
 
   .control {
     display: flex;
+    align-items: stretch;
     gap: var(--space-small);
   }
 
   input {
     flex: 1;
     min-inline-size: 0;
-    min-block-size: var(--control-height);
-    padding-inline: 0.875rem;
+    min-block-size: 3.25rem;
+    padding-inline: var(--space-medium);
     border: 1px solid var(--colour-border);
     border-radius: var(--radius);
-    background: var(--colour-page);
-    color: inherit;
+    background: var(--colour-field);
+    color: var(--colour-field-text);
     font: inherit;
+    font-size: var(--text-large);
+    font-weight: 500;
 
     &::placeholder {
-      color: var(--colour-text-quiet);
+      color: var(--colour-field-quiet);
+      font-weight: 400;
       opacity: 1;
     }
 

@@ -23,4 +23,4 @@
   $effect(() => () => clearTimeout(timer));
 </script>
 
-<Button variant="secondary" onclick={copy}><span aria-live="polite">{isCopied ? "Copied" : label}</span></Button>
+<Button onclick={copy}><span aria-live="polite">{isCopied ? "Copied" : label}</span></Button>

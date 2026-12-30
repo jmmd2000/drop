@@ -102,7 +102,7 @@ test("a cancel by the other side says so, and another send starts without a relo
   await expect(ownerPage.getByText("The other person cancelled.", { exact: true })).toBeVisible();
 
   await ownerPage.evaluate(() => Object.assign(window, { isSamePage: true }));
-  await ownerPage.getByRole("button", { name: "Send another" }).click();
+  await ownerPage.getByRole("button", { name: "Send others" }).click();
   await ownerPage.getByLabel("Choose files").setInputFiles([{ name: "next.txt", mimeType: "text/plain", buffer: Buffer.from("next") }]);
   commandLine.run(["receive", await ownerPage.getByText(CODE_PATTERN).innerText(), "--yes"]);
   await expect(sendStage(ownerPage)).toHaveText("Sent");

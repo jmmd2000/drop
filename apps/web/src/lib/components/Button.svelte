@@ -19,13 +19,13 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.25rem;
+    gap: 0.375rem;
     min-block-size: var(--control-height);
-    padding-inline: 1.125rem;
+    padding-inline: 1.375rem;
     border: 1px solid transparent;
     border-radius: var(--radius);
     font: inherit;
-    font-weight: 500;
+    font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
     transition:
@@ -55,13 +55,12 @@
   }
 
   .secondary {
-    border-color: var(--colour-line);
-    background: var(--colour-page);
+    border-color: var(--colour-border);
+    background: transparent;
     color: var(--colour-text);
 
     @media (hover: hover) {
       &:hover:not(:disabled) {
-        border-color: var(--colour-border);
         background: var(--colour-surface);
       }
     }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { takeSecretFromAddress } from "../lib/addressSecret";
   import { openInvite, type APIFailure } from "../lib/api";
+  import MainPanel from "../lib/components/MainPanel.svelte";
   import PageLayout from "../lib/components/PageLayout.svelte";
 
   let failure = $state<APIFailure | null>(null);
@@ -27,8 +28,18 @@
 
 <PageLayout title="Invite">
   {#if failure}
-    <p role="alert">{MESSAGES[failure] ?? "The invite can't be opened right now. Try the link again."}</p>
+    <MainPanel title="Invite" isStopped>
+      <p role="alert">{MESSAGES[failure] ?? "The invite can't be opened right now. Try the link again."}</p>
+    </MainPanel>
   {:else}
-    <p role="status">Opening</p>
+    <MainPanel title="Invite"><p role="status">Opening</p></MainPanel>
   {/if}
 </PageLayout>
+
+<style>
+  p {
+    max-inline-size: 17em;
+    margin-block-start: 0.625rem;
+    font-size: var(--text-large);
+  }
+</style>

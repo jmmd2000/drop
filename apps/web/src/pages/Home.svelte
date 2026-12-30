@@ -67,7 +67,7 @@
     {/if}
 
     <div class={{ isSmall: !receive && whoAmI?.role !== "nobody" }} hidden={whoAmI === null || send !== null}>
-      <ReceivePanel bind:transfer={receive} isMain={whoAmI?.role === "nobody"} />
+      <ReceivePanel bind:transfer={receive} isSending={send !== null} isMain={whoAmI?.role === "nobody"} />
     </div>
 
     {#if whoAmI?.role === "nobody" && !receive}

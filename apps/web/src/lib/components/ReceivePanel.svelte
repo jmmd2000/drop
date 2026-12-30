@@ -20,11 +20,13 @@
     transfer: ReceiveTransfer | null;
     /** Receiving is all that this person can do, so it gets the large panel. */
     isMain?: boolean;
+    /** A link then only fills in its code. */
+    isSending?: boolean;
   }
 
-  let { transfer = $bindable(), isMain = false }: Props = $props();
+  let { transfer = $bindable(), isMain = false, isSending = false }: Props = $props();
 
-  let code = $state(takeSecretFromAddress() ?? "");
+  let code = $state("");
   let problem = $state<string | null>(null);
   const stage = $derived(transfer?.stage ?? null);
   const files = $derived(transfer?.files ?? []);
@@ -37,12 +39,13 @@
   const canStore = canStoreFiles();
 
   /** Opening a second link in the same tab changes only the part after the #, so the page doesn't load again. */
-  function fillCodeFromLink(): void {
+  async function openLink(): Promise<void> {
     const linkedCode = takeSecretFromAddress();
-    if (linkedCode && !transfer) {
-      code = linkedCode;
-      problem = null;
-    }
+    if (!linkedCode || transfer) return;
+    code = linkedCode;
+    problem = null;
+    // Joining uses up the code, so it waits until it's known that the files can be kept.
+    if (!isSending && (await canStore)) await start();
   }
 
   const STATUS: Record<ReceiveStage["name"], string> = {
@@ -83,13 +86,17 @@
     if (stage?.name === "offered") void hasSpaceFor(totalSize(files)).then(answer => (hasSpace = answer));
   });
 
-  async function start(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
+  async function start(): Promise<void> {
     problem = describeCodeProblem(code);
     if (problem) return;
     await storageReady;
     hasSpace = null;
     transfer = new ReceiveTransfer(code);
+  }
+
+  function submit(event: SubmitEvent): void {
+    event.preventDefault();
+    void start();
   }
 
   async function startAgain(): Promise<void> {
@@ -98,9 +105,11 @@
     code = "";
     await clearTabStorage();
   }
+
+  void openLink();
 </script>
 
-<svelte:window onhashchange={fillCodeFromLink} />
+<svelte:window onhashchange={openLink} />
 
 <section class={{ isLarge: isMain || transfer }} aria-label="Receive" tabindex="-1" bind:this={section}>
   <StageAnnouncement {title} {detail} />
@@ -146,7 +155,7 @@
 {#snippet codeForm()}
   {#await canStore then isPossible}
     {#if isPossible}
-      <form onsubmit={start}>
+      <form onsubmit={submit}>
         <TextField label="Code" bind:value={code} error={problem} placeholder="75-rib-security" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go">
           <Button type="submit">Receive</Button>
         </TextField>

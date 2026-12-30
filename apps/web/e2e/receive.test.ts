@@ -169,7 +169,6 @@ test("files that are dropped on the page during a receive are not sent", async (
   const code = await sendFromCommandLine(commandLine, { "a.txt": Buffer.from("hello") });
   await ownerPage.goto(`/#${code}`);
   const panel = receivePanel(ownerPage);
-  await panel.press("Receive");
   await expect(panel.stage).toHaveText("Accept these files?");
   await dropFiles(ownerPage, 1);
   await panel.press("Accept");

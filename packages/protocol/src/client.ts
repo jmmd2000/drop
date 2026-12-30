@@ -1,11 +1,13 @@
 /** Everything a client needs to send and receive files. */
 export {
   apiErrorSchema,
+  buildSchema,
   createdInviteSchema,
   inviteListSchema,
   tokenResponseSchema,
   whoAmISchema,
   type APIErrorCode,
+  type Build,
   type InviteState,
   type InviteSummary,
   type NewInviteRequest,

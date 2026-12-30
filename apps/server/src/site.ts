@@ -38,6 +38,8 @@ export function createSite(sitePath: string): Hono {
     context.header("Cache-Control", "no-cache");
     context.header("X-Robots-Tag", "noindex");
   });
+  // Where the invites were before the settings page.
+  site.get("/invites", context => context.redirect("/settings"));
   site.use("*", serveStatic({ root: sitePath }));
   // Every page is the same file, which picks what to show from the address.
   site.get("*", serveStatic({ root: sitePath, path: "index.html" }));

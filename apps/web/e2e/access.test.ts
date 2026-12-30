@@ -12,7 +12,7 @@ function uniqueName(name: string): string {
 
 /** Makes an invite on the owner's page, and gives its link. */
 async function createInvite(ownerPage: Page, { name, sends }: { name: string; sends: number }): Promise<string> {
-  await ownerPage.goto("/invites");
+  await ownerPage.goto("/settings");
   await ownerPage.getByLabel("Name").fill(name);
   await ownerPage.getByLabel("Sends").fill(String(sends));
   await ownerPage.getByRole("button", { name: "Create" }).click();
@@ -46,7 +46,7 @@ test("a guest opens an invite, sends, and sees how many sends are left", async (
   await guestPage.goto(link);
   await expect(guestPage.getByText("1 send left, up to 5.4 GB each")).toBeVisible();
   expect(guestPage.url()).toBe(`${SITE_URL}/`);
-  await expect(guestPage.getByRole("link", { name: "Invites" })).toHaveCount(0);
+  await expect(guestPage.getByRole("link", { name: "Settings" })).toHaveCount(0);
 
   await guestPage.getByLabel("Choose files").setInputFiles([{ name: "a.txt", mimeType: "", buffer: Buffer.from("hello") }]);
   commandLine.run(["receive", await guestPage.getByText(CODE_PATTERN).innerText(), "--yes"]);
@@ -67,8 +67,8 @@ test("the owner revokes an invite, and its guest is told why it no longer works"
   await expect(guestPage.getByText(CODE_PATTERN)).toBeVisible();
 
   const row = ownerPage.getByRole("listitem").filter({ hasText: name });
-  ownerPage.once("dialog", dialog => void dialog.accept());
   await row.getByRole("button", { name: "Revoke" }).click();
+  await row.getByRole("button", { name: "Revoke", exact: true }).click();
   await expect(row).toContainText("Revoked");
   await expect(row.getByRole("button")).toHaveCount(0);
 
@@ -88,8 +88,8 @@ test("a link's secret is shown once, and a broken link says so", async ({ ownerP
   await expect(page.getByRole("alert")).toContainText("This invite link isn't right.");
 });
 
-test("a stranger can't see the invites", async ({ page }) => {
-  await page.goto("/invites");
-  await expect(page.getByText("to manage invites.")).toBeVisible();
+test("a stranger can't see the settings", async ({ page }) => {
+  await page.goto("/settings");
+  await expect(page.getByText("to change the settings.")).toBeVisible();
   await expect(page.getByLabel("Name")).toHaveCount(0);
 });

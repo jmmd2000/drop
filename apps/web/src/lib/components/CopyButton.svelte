@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from "./Button.svelte";
+  import Icon from "./Icon.svelte";
 
   interface Props {
     text: string;
@@ -23,4 +24,6 @@
   $effect(() => () => clearTimeout(timer));
 </script>
 
-<Button onclick={copy}><span aria-live="polite">{isCopied ? "Copied" : label}</span></Button>
+<Button onclick={copy}>
+  {#if isCopied}<Icon name="check" isDrawn />{/if}<span aria-live="polite">{isCopied ? "Copied" : label}</span>
+</Button>

@@ -23,9 +23,11 @@
     <nav>
       {#await whoAmIAtLoad then { role }}
         {#if role === "owner"}
-          <a href="/invites">Invites</a>
+          <a href="/settings" aria-current={location.pathname.startsWith("/settings") ? "page" : undefined}>Settings</a>
+        {:else}
+          <!-- In a new tab, so a transfer in this one carries on. -->
+          <a href="https://github.com/jmmd2000/drop#how-it-works" target="_blank" rel="noreferrer">How it works</a>
         {/if}
-        <a href="/about">About</a>
         <a href="/sign-in">{role === "owner" ? "Sign out" : "Sign in"}</a>
       {/await}
       <ThemeButton />
@@ -83,7 +85,8 @@
     font-weight: 500;
     transition: color 150ms;
 
-    &:hover {
+    &:hover,
+    &[aria-current] {
       color: var(--colour-text);
     }
   }

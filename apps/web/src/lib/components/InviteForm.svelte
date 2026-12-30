@@ -29,13 +29,13 @@
 </script>
 
 <form onsubmit={submit}>
-  <TextField label="Name" bind:value={label} required maxlength={100} autocomplete="off" />
-  <div class="limits">
+  <div class="fields">
+    <TextField label="Name" bind:value={label} required maxlength={100} autocomplete="off" isSmall />
     <NumberField label="Sends" bind:value={maxSends} min={1} max={100} />
     <NumberField label="Time" bind:value={days} min={1} max={90} unit="days" />
-    <NumberField label="Size" bind:value={maxGiBPerSend} min={1} max={20} unit="GiB a send" />
+    <NumberField label="Size" bind:value={maxGiBPerSend} min={1} max={20} unit="GiB" />
+    <Button type="submit">Create</Button>
   </div>
-  <Button type="submit">Create</Button>
   {#if hasFailed}
     <p role="alert">The invite wasn't made. Try again.</p>
   {/if}
@@ -43,23 +43,38 @@
 
 <style>
   form {
-    display: grid;
-    gap: var(--space-medium);
-    max-inline-size: 34rem;
-    margin-block-start: auto;
-    padding-block-start: var(--space-large);
+    container-type: inline-size;
   }
 
-  .limits {
+  .fields {
     display: grid;
-    gap: var(--space-medium);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    align-items: end;
+  }
 
-    @media (width >= 40rem) {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+  .fields > :global(:first-child) {
+    grid-column: 1 / -1;
+  }
+
+  .fields > :global(button) {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  @container (width >= 38rem) {
+    .fields {
+      grid-template-columns: minmax(0, 1fr) 5.25rem 7.625rem 7.625rem auto;
+    }
+
+    .fields > :global(:first-child),
+    .fields > :global(button) {
+      grid-column: auto;
     }
   }
 
-  form > :global(button) {
-    justify-self: start;
+  p {
+    margin-block-start: var(--space-small);
+    color: var(--colour-error);
   }
 </style>

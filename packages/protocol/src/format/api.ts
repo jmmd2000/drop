@@ -52,6 +52,10 @@ export const whoAmISchema = z.discriminatedUnion("role", [
 ]);
 export type WhoAmI = z.infer<typeof whoAmISchema>;
 
+/** What the health route says about the server. `builtAt` is empty when it runs from source. */
+export const buildSchema = z.object({ version: z.string(), builtAt: z.string() });
+export type Build = z.infer<typeof buildSchema>;
+
 export const apiErrorCodeSchema = z.enum(["badRequest", "busy", "inviteExpired", "inviteRevoked", "notFound", "otherSite", "rateLimited", "signInRequired", "tooLarge", "wrongPassword"]);
 export type APIErrorCode = z.infer<typeof apiErrorCodeSchema>;
 export const apiErrorSchema = z.object({ error: apiErrorCodeSchema });

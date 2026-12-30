@@ -26,7 +26,7 @@ function get(address: string): Promise<Response> {
   return fetch(`http://localhost:${app.port}${address}`);
 }
 
-test.each(["/", "/about", "/anything/else"])("%s is the site's page, with a policy that allows nothing inline", async address => {
+test.each(["/", "/settings", "/anything/else"])("%s is the site's page, with a policy that allows nothing inline", async address => {
   const response = await get(address);
   expect(await response.text()).toBe(PAGE);
   const policy = response.headers.get("content-security-policy") ?? "";

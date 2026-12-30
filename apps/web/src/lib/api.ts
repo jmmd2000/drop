@@ -1,9 +1,11 @@
 import {
   apiErrorSchema,
+  buildSchema,
   createdInviteSchema,
   inviteListSchema,
   whoAmISchema,
   type APIErrorCode,
+  type Build,
   type InviteSummary,
   type NewInviteRequest,
   type SignInRequest,
@@ -47,6 +49,16 @@ export function signIn(password: string): Promise<APIResult<void>> {
 
 export function signOut(): Promise<APIResult<void>> {
   return callAPI("POST", "/sign-out", nothing);
+}
+
+/** Ends every sign-in of the owner, on every device. */
+export function signOutEverywhere(): Promise<APIResult<void>> {
+  return callAPI("POST", "/sign-out-everywhere", nothing);
+}
+
+/** What the server runs. */
+export function getBuild(): Promise<APIResult<Build>> {
+  return callAPI("GET", "/health", buildSchema);
 }
 
 /** Signs this browser in as the guest of an invite. The secret comes from the invite's link. */

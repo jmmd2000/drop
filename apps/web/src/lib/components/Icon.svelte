@@ -17,12 +17,14 @@
 <script lang="ts">
   interface Props {
     name: IconName;
+    /** Draws the lines when it appears, for something that was just done. */
+    isDrawn?: boolean;
   }
 
-  const { name }: Props = $props();
+  const { name, isDrawn = false }: Props = $props();
 </script>
 
-<svg viewBox="0 0 24 24" aria-hidden="true">
+<svg class={{ isDrawn }} viewBox="0 0 24 24" aria-hidden="true">
   {#each PATHS[name] as path (path)}
     <path d={path} />
   {/each}
@@ -38,5 +40,16 @@
     stroke-width: 1.75;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+
+  .isDrawn path {
+    stroke-dasharray: 24;
+    animation: draw 350ms var(--ease) backwards;
+  }
+
+  @keyframes draw {
+    from {
+      stroke-dashoffset: 24;
+    }
   }
 </style>

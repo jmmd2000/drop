@@ -7,7 +7,7 @@ function pageColour(page: Page): Promise<string> {
 
 test("the page follows the device until a theme is picked, and then keeps it", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/about");
+  await page.goto("/sign-in");
   const light = await pageColour(page);
   await page.emulateMedia({ colorScheme: "dark" });
   await expect.poll(() => pageColour(page)).not.toBe(light);
@@ -21,7 +21,7 @@ test("the page follows the device until a theme is picked, and then keeps it", a
 
 test("a saved theme is set before the page is drawn", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/about");
+  await page.goto("/sign-in");
   await page.getByRole("button", { name: "Dark theme" }).click();
   // Without the app's own script, only what runs before the first paint is left.
   await page.route("**/assets/*.js", route => route.abort());

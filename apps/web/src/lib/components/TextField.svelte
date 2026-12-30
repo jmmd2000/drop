@@ -7,19 +7,21 @@
     value: string;
     /** What is wrong with the value, if something is. */
     error?: string | null;
+    /** As high as a number field, to go in a row with some. */
+    isSmall?: boolean;
     /** Goes beside the input. */
     children?: Snippet;
   }
 
-  let { label, value = $bindable(), error = null, children, ...attributes }: Props = $props();
+  let { label, value = $bindable(), error = null, isSmall = false, children, ...attributes }: Props = $props();
 
   const id = $props.id();
 </script>
 
-<div class="field">
+<div class={["field", { isSmall }]}>
   <label for={id}>{label}</label>
   <div class="control">
-    <input {id} bind:value aria-invalid={error !== null} aria-describedby={error === null ? undefined : `${id}-error`} {...attributes} />
+    <input {id} class={{ isSmall }} bind:value aria-invalid={error !== null} aria-describedby={error === null ? undefined : `${id}-error`} {...attributes} />
     {@render children?.()}
   </div>
   <p id="{id}-error" class="error" role="alert">{error ?? ""}</p>
@@ -30,6 +32,10 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 0.375rem;
+
+    &.isSmall {
+      gap: var(--space-small);
+    }
   }
 
   label {
@@ -59,6 +65,13 @@
       color: var(--colour-field-quiet);
       font-weight: 400;
       opacity: 1;
+    }
+
+    &.isSmall {
+      min-block-size: var(--control-height);
+      padding-inline: 0.875rem;
+      font-size: inherit;
+      font-weight: 400;
     }
 
     &[aria-invalid="true"] {

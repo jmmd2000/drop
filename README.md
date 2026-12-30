@@ -27,6 +27,22 @@ Drop sends files from one device to another with a short code. The sending devic
 3. The sender sends the files through the server in encrypted chunks. The server passes the chunks on and does not keep them.
 4. Both devices check that they have the same files.
 
+```mermaid
+sequenceDiagram
+  participant Sender
+  participant Server
+  participant Receiver
+  Sender->>Server: Ask for a room number
+  Server->>Sender: Room number
+  Note over Sender: Adds two words to make the code
+  Sender-->>Receiver: Share the code in private, outside Drop
+  Receiver->>Server: Join the room
+  Note over Sender,Receiver: Use the words to agree on a key
+  Sender->>Server: Encrypted chunks
+  Server->>Receiver: Encrypted chunks
+  Note over Sender,Receiver: Check that the files are the same
+```
+
 Both devices must be online at the same time.
 
 The server can see:
@@ -65,7 +81,19 @@ Open http://localhost:3000 and sign in with that password. This address works on
 
 ### Put it on a domain
 
-Browsers allow encryption only on an `https` address. Other devices therefore need a domain and a reverse proxy, which is a server in front of Drop that handles `https`. [Caddy](https://caddyserver.com) gets a certificate automatically. This is the complete `Caddyfile`:
+Browsers allow encryption only on an `https` address. Other devices therefore need a domain and a reverse proxy, which is a server in front of Drop that handles `https`. [Caddy](https://caddyserver.com) gets a certificate automatically.
+
+```mermaid
+flowchart LR
+  Phone -->|https| Caddy
+  Computer -->|https| Caddy
+  subgraph Your server
+    Caddy -->|http| Drop
+    Drop --> Database[("SQLite")]
+  end
+```
+
+This is the complete `Caddyfile`:
 
 ```caddyfile
 drop.example.com {

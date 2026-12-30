@@ -10,6 +10,20 @@ This page lists what Drop protects and what it does not protect. Nobody has audi
 - The server passes data between two devices. The person who runs it can be dishonest, or an attacker can break into it.
 - The network is everything between a device and the server.
 
+```mermaid
+flowchart LR
+  subgraph Can read the files
+    Sender["Sending device"]
+    Receiver["Receiving device"]
+  end
+  subgraph Cannot read the files
+    Server["Server<br>sees addresses, times,<br>and the number and sizes of files"]
+  end
+  Sender -->|encrypted chunks| Server
+  Server -->|encrypted chunks| Receiver
+  Sender -.->|code, outside Drop| Receiver
+```
+
 ## Protected
 
 | Item                                         | Threat                                 | Protection                                                                                                     |

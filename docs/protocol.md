@@ -85,6 +85,24 @@ The server answers with these messages:
 | `paused`            | The owner has paused new transfers                                                                                       |
 | `serverStopping`    | The server is stopping. Running transfers get 25 seconds to finish                                                       |
 
+This diagram shows a transfer in which the sender made the code:
+
+```mermaid
+sequenceDiagram
+  participant Sender
+  participant Server
+  participant Receiver
+  Sender->>Server: claim
+  Server->>Sender: claimed, with the room number
+  Sender-->>Receiver: The code, outside Drop
+  Receiver->>Server: join, with the room number
+  Server->>Sender: paired
+  Server->>Receiver: paired
+  Note over Sender,Receiver: Binary frames pass through the server
+  Sender->>Server: report, with the outcome
+  Note over Sender,Receiver: Both sides close the connection
+```
+
 The server sends a WebSocket ping every 25 seconds. It disconnects a client that has sent nothing since the last ping. It ends a transfer after 15 minutes without data, and always after 12 hours.
 
 The time from `paired` until the connection ends is a session. During a session, the server passes each binary message to the other side without reading it. A binary message over 64,030 bytes ends the connection. Any text message except the report also ends it. When one side is slow, or the transfer reaches a speed limit, the server stops reading from the other side for a time.
@@ -222,7 +240,25 @@ After `accept`, the sender sends the files one after another. For each file:
 4. The receiver checks that its own hash is the same, keeps the file and sends `fileReceived`. If a check fails, the receiver removes the file.
 5. The sender checks the hash in `fileReceived`, then starts the next file.
 
-The sender stops when 128 chunks, about 8 MB, have no acknowledgement. A client ends the session if it has more than 192 unread frames. A client that follows the protocol never sends that far ahead.
+```mermaid
+sequenceDiagram
+  participant Sender
+  participant Receiver
+  Sender->>Receiver: offer
+  Receiver->>Sender: accept
+  loop Each file
+    loop Every 8 chunks, and after the last chunk
+      Sender->>Receiver: chunks
+      Receiver->>Sender: acknowledge
+    end
+    Sender->>Receiver: fileSent, with the hash
+    Receiver->>Sender: fileReceived, with the hash
+  end
+  Sender->>Receiver: done
+  Receiver->>Sender: done
+```
+
+The sender does not wait for each `acknowledge`. It stops when 128 chunks, about 8 MB, have no acknowledgement. A client ends the session if it has more than 192 unread frames. A client that follows the protocol never sends that far ahead.
 
 The key exchange, the choice of path and the offer must finish within 30 seconds of `paired`. If they do not, the session ends. A person can answer the offer later than that. The server still ends the transfer after 15 minutes without data.
 

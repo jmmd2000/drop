@@ -1,27 +1,27 @@
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
-  --colour-page: oklch(0.955 0.006 262);
-  --colour-card: oklch(0.995 0.001 262);
-  --colour-surface: oklch(0.94 0.012 262);
-  --colour-text: oklch(0.21 0.02 262);
-  --colour-text-quiet: oklch(0.47 0.02 262);
-  --colour-border: oklch(0.62 0.015 262);
-  --colour-link: oklch(0.47 0.195 262);
-  --colour-action: oklch(0.47 0.195 262);
-  --colour-action-hover: oklch(0.425 0.185 262);
+  --colour-page: light-dark(oklch(0.955 0.006 262), oklch(0.165 0.014 262));
+  --colour-card: light-dark(oklch(0.995 0.001 262), oklch(0.215 0.017 262));
+  --colour-surface: light-dark(oklch(0.94 0.012 262), oklch(0.28 0.02 262));
+  --colour-text: light-dark(oklch(0.21 0.02 262), oklch(0.95 0.006 262));
+  --colour-text-quiet: light-dark(oklch(0.47 0.02 262), oklch(0.73 0.017 262));
+  --colour-border: light-dark(oklch(0.62 0.015 262), oklch(0.53 0.02 262));
+  --colour-link: light-dark(oklch(0.47 0.195 262), oklch(0.76 0.12 262));
+  --colour-action: light-dark(oklch(0.47 0.195 262), oklch(0.44 0.175 262));
+  --colour-action-hover: light-dark(oklch(0.425 0.185 262), oklch(0.395 0.16 262));
   --colour-on-action: oklch(0.99 0.003 262);
-  --colour-field: oklch(0.995 0.001 262);
-  --colour-field-text: oklch(0.21 0.02 262);
-  --colour-field-quiet: oklch(0.47 0.02 262);
-  --colour-focus: oklch(0.47 0.195 262);
-  --colour-error: oklch(0.5 0.18 27);
+  --colour-field: light-dark(oklch(0.995 0.001 262), oklch(0.175 0.015 262));
+  --colour-field-text: light-dark(oklch(0.21 0.02 262), oklch(0.95 0.006 262));
+  --colour-field-quiet: light-dark(oklch(0.47 0.02 262), oklch(0.73 0.017 262));
+  --colour-focus: light-dark(oklch(0.47 0.195 262), oklch(0.76 0.12 262));
+  --colour-error: light-dark(oklch(0.5 0.18 27), oklch(0.75 0.14 27));
 
-  --colour-panel: oklch(0.47 0.195 262);
-  --colour-panel-mark: oklch(0.425 0.185 262);
-  --colour-panel-mark-filled: oklch(0.62 0.19 262);
-  --colour-panel-stopped: oklch(0.3 0.025 262);
-  --colour-panel-stopped-mark: oklch(0.265 0.025 262);
+  --colour-panel: light-dark(oklch(0.47 0.195 262), oklch(0.44 0.175 262));
+  --colour-panel-mark: light-dark(oklch(0.425 0.185 262), oklch(0.395 0.16 262));
+  --colour-panel-mark-filled: light-dark(oklch(0.62 0.19 262), oklch(0.6 0.18 262));
+  --colour-panel-stopped: light-dark(oklch(0.3 0.025 262), oklch(0.28 0.02 262));
+  --colour-panel-stopped-mark: light-dark(oklch(0.265 0.025 262), oklch(0.25 0.02 262));
   --colour-panel-stopped-mark-filled: oklch(0.36 0.03 262);
 
   --space-small: 0.5rem;
@@ -49,6 +49,14 @@
     --text-code: 3.75rem;
     --text-percent: 9.25rem;
   }
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 /* Anything on a coloured panel takes its colours from here, so the same controls work on it. */

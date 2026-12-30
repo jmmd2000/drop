@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import { whoAmIAtLoad } from "../whoAmI";
   import Mark from "./Mark.svelte";
+  import ThemeButton from "./ThemeButton.svelte";
 
   interface Props {
     /** What the browser's tab says. */
@@ -18,7 +19,7 @@
 
 <div class="layout">
   <header>
-    <a class="home" href="/"><Mark />Drop</a>
+    <a class="home" href="/"><Mark /><span>Drop</span></a>
     <nav>
       {#await whoAmIAtLoad then { role }}
         {#if role === "owner"}
@@ -27,6 +28,7 @@
         <a href="/about">About</a>
         <a href="/sign-in">{role === "owner" ? "Sign out" : "Sign in"}</a>
       {/await}
+      <ThemeButton />
     </nav>
   </header>
   <main>{@render children()}</main>
@@ -60,7 +62,8 @@
 
   nav {
     display: flex;
-    gap: var(--space-medium);
+    align-items: center;
+    gap: 0.875rem;
 
     @media (width >= 56rem) {
       gap: 1.75rem;
@@ -90,6 +93,17 @@
     color: var(--colour-text);
     font-size: 1.25rem;
     letter-spacing: -0.02em;
+
+    /* The owner's links need the room. The word is still read aloud. */
+    @media (width < 22rem) {
+      span {
+        position: absolute;
+        overflow: hidden;
+        inline-size: 1px;
+        block-size: 1px;
+        clip-path: inset(50%);
+      }
+    }
   }
 
   main {

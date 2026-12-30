@@ -27,6 +27,8 @@ export class ReceiveTransfer {
   /** Nothing more happens in it. */
   readonly isOver = $derived(["finished", "declined", "failed"].includes(this.stage.name));
   wasAccepted = false;
+  /** This side made the code. */
+  isAsked = false;
   private readonly id = crypto.randomUUID();
   private readonly runner = new TransferRunner(message => this.handleMessage(message));
   private onStage: () => void = () => undefined;
@@ -42,6 +44,7 @@ export class ReceiveTransfer {
   /** Asks for files, and gets a code to share. The screen can go off until someone joins. */
   static ask({ keepsScreenOn, onStage }: { keepsScreenOn: boolean; onStage?: () => void }): ReceiveTransfer {
     const transfer = new ReceiveTransfer();
+    transfer.isAsked = true;
     if (onStage) transfer.onStage = onStage;
     if (keepsScreenOn) transfer.runner.keepScreenOn();
     transfer.runner.post({ type: "request", siteURL: location.origin, tabID: TAB_ID });

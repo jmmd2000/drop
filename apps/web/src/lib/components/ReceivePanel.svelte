@@ -35,13 +35,15 @@
     isSending?: boolean;
     /** Whether this person can ask for files. */
     canAsk?: boolean;
+    /** Called when a link opens during a send. Returns whether the send takes its code. */
+    onlinkduringsend?: (code: string) => boolean;
     /** Called when a link starts a receive. */
     onlink?: () => void;
     /** Called when a code turns out to be from someone who asked for files. */
     onrequestcode: (code: string) => void;
   }
 
-  let { transfer = $bindable(), isMain = false, showsKeptFiles = $bindable(false), isSending = false, canAsk = false, onlink, onrequestcode }: Props = $props();
+  let { transfer = $bindable(), isMain = false, showsKeptFiles = $bindable(false), isSending = false, canAsk = false, onlinkduringsend, onlink, onrequestcode }: Props = $props();
 
   let code = $state("");
   let problem = $state<string | null>(null);
@@ -65,6 +67,7 @@
   async function openLink(): Promise<void> {
     const linkedCode = takeSecretFromAddress();
     if (!linkedCode || (transfer && !transfer.isOver)) return;
+    if (isSending && onlinkduringsend?.(linkedCode)) return;
     code = linkedCode;
     problem = null;
     // Joining uses up the code, so it waits until it's known that the files can be kept.
@@ -98,6 +101,9 @@
   const isPeerQuiet = $derived(stage?.name === "receiving" && stage.isPeerQuiet);
   const isTooBig = $derived(stage?.name === "offered" && hasSpace === false);
 
+  /** This side made the code that broke, so it makes the next one too. */
+  const canAskAgain = $derived(stage?.name === "failed" && canAsk && transfer?.isAsked === true);
+
   const codeLabel = $derived.by(() => {
     if (missingCount === 0) return "Code";
     return missingCount === 1 ? "Code for the missing file" : `Code for the missing ${missingCount}`;
@@ -108,7 +114,7 @@
       case "waitingForServer":
         return "The server is busy. Your code still works, and this page keeps trying.";
       case "asking":
-        return "Scan this or type it on the device that has the files";
+        return isAskingForMissing ? "Type this on the page with the missing files" : "Scan this or type it on the device that has the files";
       case "offered":
         return isTooBig ? describeNeededSpace() : undefined;
       case "failed":
@@ -195,9 +201,14 @@
     if (savableFiles.some(({ file }) => !saver.isSaved(file))) event.preventDefault();
   }
 
+  /** The device that has the missing files keeps them on its page, so the new code is for typing there. */
+  let isAskingForMissing = $state(false);
+
   async function ask(): Promise<void> {
     await storageReady;
     hasSpace = null;
+    isAskingForMissing = rows.some(row => row.isMissing);
+    leaveTransfer();
     transfer = ReceiveTransfer.ask({ keepsScreenOn: true });
   }
 
@@ -237,15 +248,16 @@
       share={stage.name === "receiving" ? progressShare(stage.progress) : null}
       showsCode={stage.name === "asking"}
       {rows}
-      hasForm={stage.name === "failed"}
+      hasForm={stage.name === "failed" && !canAskAgain}
+      isCodeForTyping={isAskingForMissing}
       showsMissing={missingCount > 0}
       {saver}
     >
       {#if stage.name === "asking"}
-        <CodeToShare code={stage.code} expiresAt={stage.expiresAt} />
+        <CodeToShare code={stage.code} expiresAt={stage.expiresAt} isForTyping={isAskingForMissing} />
       {:else if stage.name === "receiving"}
         <TransferProgress label="Receiving" progress={stage.progress} isMoving={!isPeerQuiet} />
-      {:else if stage.name === "failed"}
+      {:else if stage.name === "failed" && !canAskAgain}
         {@render codeForm()}
       {/if}
 
@@ -261,8 +273,11 @@
             <Button variant="secondary" onclick={() => transfer?.answer(false)}>Decline</Button>
           {/if}
         {:else if stage.name === "finished" || stage.name === "declined" || stage.name === "failed"}
+          {#if canAskAgain}
+            <Button onclick={ask}>Show a new code</Button>
+          {/if}
           {#if canSaveAll}
-            <Button onclick={() => saver.saveAll(savableFiles)}>Save all</Button>
+            <Button variant={canAskAgain ? "secondary" : "primary"} onclick={() => saver.saveAll(savableFiles)}>Save all</Button>
           {/if}
           <Button variant="secondary" onclick={startAgain}>Receive more</Button>
         {:else}

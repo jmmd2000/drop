@@ -1,11 +1,12 @@
 # Changelog
 
-## [1.2.0] - Unreleased
+## [1.3.0] - Unreleased
 
 ### Added
 
 - Received files stay on the page while more files arrive, until you clear them. After a transfer breaks, you can type a new code under the files that arrived.
 - After a transfer breaks, one press makes a code for only the files that did not arrive. A file that cannot be read is named, and the others go without it.
+- A phone that scanned a code keeps its files after a break. It can send the missing ones to a new code from the other device.
 - Files that you saved can be cleared to make space for new ones.
 - The browser asks before you close a page that has files you did not save.
 

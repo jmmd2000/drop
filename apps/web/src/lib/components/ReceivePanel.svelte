@@ -1,44 +1,57 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { formatBytes, totalSize } from "@drop/protocol/client";
   import { takeSecretFromAddress } from "../addressSecret";
   import { canStoreFiles, hasSpaceFor } from "../storage/privateStorage";
-  import { clearTabStorage, prepareTabStorage } from "../storage/tabStorage";
+  import { prepareTabStorage } from "../storage/tabStorage";
   import { describeCodeProblem } from "../transfer/codeProblems";
-  import { FileSaver } from "../transfer/fileSaver.svelte";
   import { messageForFailure, PEER_QUIET } from "../transfer/failureMessages";
   import { progressShare } from "../transfer/progressShare";
+  import { listSavable, ReceivedFiles } from "../transfer/receivedFiles.svelte";
   import { ReceiveTransfer, type ReceiveStage } from "../transfer/receiveTransfer.svelte";
   import { StandingRequest } from "../transfer/standingRequest.svelte";
   import Button from "./Button.svelte";
   import Card from "./Card.svelte";
   import CodeToShare from "./CodeToShare.svelte";
+  import KeptFiles from "./KeptFiles.svelte";
   import MainPanel from "./MainPanel.svelte";
   import QRCode from "./QRCode.svelte";
   import StageAnnouncement from "./StageAnnouncement.svelte";
   import TextField from "./TextField.svelte";
   import TransferProgress from "./TransferProgress.svelte";
   import TransferStage from "./TransferStage.svelte";
+  import TwoPanels from "./TwoPanels.svelte";
 
   interface Props {
     /** The receive that is on the page. */
     transfer: ReceiveTransfer | null;
     /** Receiving is all that this person can do, so it gets the large panel. */
     isMain?: boolean;
+    /** Whether files from earlier transfers are on the start page. */
+    showsKeptFiles?: boolean;
     /** A link then only fills in its code. */
     isSending?: boolean;
     /** Whether this person can ask for files. */
     canAsk?: boolean;
+    /** Called when a link starts a receive. */
+    onlink?: () => void;
     /** Called when a code turns out to be from someone who asked for files. */
     onrequestcode: (code: string) => void;
   }
 
-  let { transfer = $bindable(), isMain = false, isSending = false, canAsk = false, onrequestcode }: Props = $props();
+  let { transfer = $bindable(), isMain = false, showsKeptFiles = $bindable(false), isSending = false, canAsk = false, onlink, onrequestcode }: Props = $props();
 
   let code = $state("");
   let problem = $state<string | null>(null);
   const stage = $derived(transfer?.stage ?? null);
   const files = $derived(transfer?.files ?? []);
+  const received = new ReceivedFiles();
+  const { saver } = received;
+  $effect(() => {
+    showsKeptFiles = !transfer && received.rows.length > 0;
+  });
+
   /** Null until the offer has been checked. */
   let hasSpace = $state<boolean | null>(null);
 
@@ -50,11 +63,13 @@
   /** Opening a second link in the same tab changes only the part after the #, so the page doesn't load again. */
   async function openLink(): Promise<void> {
     const linkedCode = takeSecretFromAddress();
-    if (!linkedCode || transfer) return;
+    if (!linkedCode || (transfer && !transfer.isOver)) return;
     code = linkedCode;
     problem = null;
     // Joining uses up the code, so it waits until it's known that the files can be kept.
-    if (!isSending && (await canStore)) await start();
+    if (isSending || !(await canStore)) return;
+    onlink?.();
+    await start();
   }
 
   const STATUS: Record<ReceiveStage["name"], string> = {
@@ -68,8 +83,9 @@
     failed: "Not received",
   };
 
-  let saver = $state.raw(new FileSaver());
-  const savableFiles = $derived((transfer?.receivedFiles ?? []).map((file, index) => ({ file, name: files[index]?.name ?? file.name })));
+  /** Only the offered files, while the person decides about them. */
+  const rows = $derived(stage?.name === "offered" ? (transfer?.rows ?? []) : [...(transfer?.rows ?? []), ...received.rows]);
+  const savableFiles = $derived(listSavable([...(transfer?.rows ?? []), ...received.rows]));
   const canSaveAll = $derived(savableFiles.length > 1 && savableFiles.some(({ file }) => !saver.isSaved(file)));
 
   const isPeerQuiet = $derived(stage?.name === "receiving" && stage.isPeerQuiet);
@@ -82,7 +98,7 @@
       case "asking":
         return "Scan this or type it on the device that has the files";
       case "offered":
-        return isTooBig ? `These files need ${formatBytes(totalSize(files))} on this device.` : undefined;
+        return isTooBig ? describeNeededSpace() : undefined;
       case "failed":
         return messageForFailure(current.failure);
       case "receiving":
@@ -92,6 +108,18 @@
       case "declined":
         return undefined;
     }
+  }
+
+  const canClearSaved = $derived(isTooBig && received.rows.some(({ receivedFile }) => receivedFile && saver.isSaved(receivedFile)));
+
+  function describeNeededSpace(): string {
+    const need = `These files need ${formatBytes(totalSize(files))} on this device.`;
+    return canClearSaved ? `${need} Clear the saved files once their downloads have finished.` : need;
+  }
+
+  async function clearSaved(): Promise<void> {
+    await received.clearSaved();
+    hasSpace = await hasSpaceFor(totalSize(files));
   }
 
   const title = $derived.by(() => {
@@ -107,11 +135,16 @@
 
   /** The server keeps a code that is used in the wrong direction, so it can still be used in the right one. */
   $effect(() => {
-    if (stage?.name !== "failed" || stage.failure.code !== "sameRole") return;
-    const requestCode = code;
-    transfer = null;
-    code = "";
-    onrequestcode(requestCode);
+    if (stage?.name !== "failed") return;
+    // Typing a new code must not run this again.
+    const failedCode = untrack(() => code);
+    if (stage.failure.code === "sameRole") {
+      transfer = null;
+      code = "";
+      onrequestcode(failedCode);
+    } else if (transfer?.wasAccepted || stage.failure.code === "wrongCode") {
+      code = "";
+    }
   });
 
   /** A wide page always shows a code. A phone shows one when it's asked to. */
@@ -134,6 +167,21 @@
     };
   });
 
+  /** Takes a transfer that is over off the page. Its files stay. */
+  function leaveTransfer(): void {
+    if (transfer?.wasAccepted) received.keep(transfer.rows);
+    transfer = null;
+  }
+
+  function accept(): void {
+    received.dropMissing();
+    transfer?.answer(true);
+  }
+
+  function warnAboutUnsaved(event: BeforeUnloadEvent): void {
+    if (savableFiles.some(({ file }) => !saver.isSaved(file))) event.preventDefault();
+  }
+
   async function ask(): Promise<void> {
     await storageReady;
     hasSpace = null;
@@ -145,6 +193,7 @@
     if (problem) return;
     await storageReady;
     hasSpace = null;
+    leaveTransfer();
     transfer = ReceiveTransfer.join(code);
   }
 
@@ -153,21 +202,18 @@
     void start();
   }
 
-  async function startAgain(): Promise<void> {
+  function startAgain(): void {
     section.focus();
-    transfer = null;
-    saver.release();
-    saver = new FileSaver();
+    leaveTransfer();
     code = "";
-    await clearTabStorage();
   }
 
   void openLink();
 </script>
 
-<svelte:window onhashchange={openLink} />
+<svelte:window onhashchange={openLink} onbeforeunload={warnAboutUnsaved} />
 
-<section class={{ isLarge: isMain || transfer || (canAsk && isWide.current) }} aria-label="Receive" tabindex="-1" bind:this={section}>
+<section class={{ isLarge: isMain || transfer || (isWide.current && (canAsk || received.rows.length > 0)) }} aria-label="Receive" tabindex="-1" bind:this={section}>
   <StageAnnouncement {title} {detail} />
   {#if transfer && stage && title}
     <TransferStage
@@ -177,20 +223,25 @@
       isStopped={stage.name === "failed" || stage.name === "declined" || isTooBig || isPeerQuiet}
       share={stage.name === "receiving" ? progressShare(stage.progress) : null}
       showsCode={stage.name === "asking"}
-      {files}
-      receivedFiles={transfer.receivedFiles}
+      {rows}
+      hasForm={stage.name === "failed"}
       {saver}
     >
       {#if stage.name === "asking"}
         <CodeToShare code={stage.code} expiresAt={stage.expiresAt} />
       {:else if stage.name === "receiving"}
         <TransferProgress label="Receiving" progress={stage.progress} isMoving={!isPeerQuiet} />
+      {:else if stage.name === "failed"}
+        {@render codeForm()}
       {/if}
 
       {#snippet actions()}
         {#if stage.name === "offered"}
           {#if hasSpace}
-            <Button onclick={() => transfer?.answer(true)}>Accept</Button>
+            <Button onclick={accept}>Accept</Button>
+          {/if}
+          {#if canClearSaved}
+            <Button onclick={clearSaved}>Clear saved files</Button>
           {/if}
           {#if hasSpace !== null}
             <Button variant="secondary" onclick={() => transfer?.answer(false)}>Decline</Button>
@@ -205,10 +256,16 @@
         {/if}
       {/snippet}
     </TransferStage>
+  {:else if isMain && received.rows.length > 0}
+    <TwoPanels main={mainPanel}>
+      {#snippet side()}
+        <Card>{@render keptFiles()}</Card>
+      {/snippet}
+    </TwoPanels>
   {:else if isMain}
-    <MainPanel headingLevel={2} title="Receive" markPlace="top">{@render codeForm()}</MainPanel>
+    {@render mainPanel()}
   {:else}
-    <Card isStrip={!canAsk || !isWide.current}>
+    <Card isStrip={!isWide.current || (!canAsk && received.rows.length === 0)}>
       <div class="heading">
         <h2>Receive</h2>
         {#if canAskNow && !isWide.current}
@@ -216,15 +273,26 @@
         {/if}
       </div>
       {#if standing?.code}
-        <div class="standing">
+        <div class={["standing", { isCompact: received.rows.length > 0 }]}>
           <QRCode text="{location.origin}/#{standing.code}" label="QR code for sending files here" />
           <p>Scan this or type <strong>{standing.code}</strong> on your phone to send files here</p>
         </div>
       {/if}
       {@render codeForm()}
+      {#if received.rows.length > 0}
+        <div class="kept">{@render keptFiles()}</div>
+      {/if}
     </Card>
   {/if}
 </section>
+
+{#snippet mainPanel()}
+  <MainPanel headingLevel={2} title="Receive" markPlace={received.rows.length > 0 ? "aboveForm" : "top"}>{@render codeForm()}</MainPanel>
+{/snippet}
+
+{#snippet keptFiles()}
+  <KeptFiles {received} onclear={() => section.focus()} />
+{/snippet}
 
 {#snippet codeForm()}
   {#await canStore then isPossible}
@@ -282,6 +350,32 @@
       font-weight: 600;
       white-space: nowrap;
     }
+  }
+
+  .heading:has(~ .kept) + form {
+    margin-block-start: var(--space-medium);
+  }
+
+  /* The files need the room. */
+  .standing.isCompact {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+
+    :global(svg) {
+      inline-size: 8rem;
+    }
+
+    & ~ form {
+      margin-block-start: 0;
+    }
+  }
+
+  .kept {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-block-size: 0;
+    margin-block-start: var(--space-large);
   }
 
   form {

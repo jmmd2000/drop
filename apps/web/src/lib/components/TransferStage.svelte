@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { OfferedFile } from "@drop/protocol/client";
   import type { Snippet } from "svelte";
   import type { FileSaver } from "../transfer/fileSaver.svelte";
+  import type { FileRow } from "../transfer/receivedFiles.svelte";
   import Card from "./Card.svelte";
   import FileList from "./FileList.svelte";
   import MainPanel from "./MainPanel.svelte";
@@ -17,16 +17,15 @@
     share?: number | null;
     /** The code takes the place of the title and the mark. */
     showsCode?: boolean;
-    files: Pick<OfferedFile, "name" | "size">[];
-    receivedFiles?: File[];
+    rows: FileRow[];
     saver?: FileSaver;
-    sentFiles?: (File | undefined)[];
-    confirmedCount?: number;
+    /** What the panel holds is a form, and the mark stays above it. */
+    hasForm?: boolean;
     children?: Snippet;
     actions: Snippet;
   }
 
-  const { title, detail, isDone = false, isStopped = false, share = null, showsCode = false, files, receivedFiles, saver, sentFiles, confirmedCount, children, actions }: Props = $props();
+  const { title, detail, isDone = false, isStopped = false, share = null, showsCode = false, rows, saver, hasForm = false, children, actions }: Props = $props();
 
   let element: HTMLElement;
   let actionsElement: HTMLElement;
@@ -34,6 +33,7 @@
   const isMoving = $derived(share !== null);
   const markPlace = $derived.by(() => {
     if (showsCode) return "none";
+    if (hasForm) return "aboveForm";
     return isMoving ? "top" : "bottom";
   });
 
@@ -53,10 +53,10 @@
 </script>
 
 <div class={["stage", { showsCode }]} bind:this={element}>
-  {#if files.length > 0}
+  {#if rows.length > 0}
     <TwoPanels main={panel}>
       {#snippet side()}
-        <Card><FileList {files} {receivedFiles} {saver} {sentFiles} {confirmedCount} /></Card>
+        <Card><FileList {rows} {saver} /></Card>
       {/snippet}
     </TwoPanels>
   {:else}
@@ -67,7 +67,7 @@
 
 {#snippet panel()}
   <MainPanel headingLevel={2} {title} isTitleHidden={showsCode} {detail} {isStopped} {markPlace} markFilled={isDone ? 1 : (share ?? 0)} isTicked={isDone}>
-    <div class="content">{@render children?.()}</div>
+    <div class={["content", { hasForm }]}>{@render children?.()}</div>
   </MainPanel>
 {/snippet}
 
@@ -84,6 +84,10 @@
     display: flex;
     flex: 1;
     flex-direction: column;
+
+    &.hasForm {
+      padding-block-start: var(--space-medium);
+    }
   }
 
   .actions {

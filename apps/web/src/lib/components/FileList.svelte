@@ -1,38 +1,31 @@
 <script lang="ts">
-  import { formatBytes, totalSize, type OfferedFile } from "@drop/protocol/client";
+  import { formatBytes, totalSize } from "@drop/protocol/client";
   import { countFiles } from "../transfer/countFiles";
   import type { FileSaver } from "../transfer/fileSaver.svelte";
+  import type { FileRow } from "../transfer/receivedFiles.svelte";
   import FilePicture from "./FilePicture.svelte";
   import Icon from "./Icon.svelte";
   import SaveButton from "./SaveButton.svelte";
 
   interface Props {
-    files: Pick<OfferedFile, "name" | "size">[];
-    /** The files that can be saved, in the order of the list. */
-    receivedFiles?: File[];
+    rows: FileRow[];
     /** Saves the received files. */
     saver?: FileSaver;
-    /** The files that this device is sending, with a gap for each folder. */
-    sentFiles?: (File | undefined)[];
-    /** How many files, from the start of the list, the other device has confirmed. */
-    confirmedCount?: number;
   }
 
-  const { files, receivedFiles = [], saver, sentFiles = [], confirmedCount = 0 }: Props = $props();
-
-  const rows = $derived(files.map(({ name, size }, index) => ({ name, size, receivedFile: receivedFiles[index], sentFile: sentFiles[index], isConfirmed: index < confirmedCount })));
+  const { rows, saver }: Props = $props();
 
   let list = $state<HTMLElement>();
   let listHeight = $state(0);
   /** A list that scrolls takes the focus, so that the arrow keys can scroll it. */
-  const isScrollable = $derived(list !== undefined && files.length > 0 && listHeight < list.scrollHeight);
+  const isScrollable = $derived(list !== undefined && rows.length > 0 && listHeight < list.scrollHeight);
 </script>
 
-{#if files.length > 0}
-  <p class="summary"><span>{countFiles(files)}</span> <span class="total">{formatBytes(totalSize(files))}</span></p>
+{#if rows.length > 0}
+  <p class="summary"><span>{countFiles(rows)}</span> <span class="total">{formatBytes(totalSize(rows))}</span></p>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <ul bind:this={list} bind:clientHeight={listHeight} tabindex={isScrollable ? 0 : undefined}>
-    {#each rows as { name, size, receivedFile, sentFile, isConfirmed }, index (index)}
+    {#each rows as { id, name, size, receivedFile, sentFile, isConfirmed } (id)}
       <li>
         <FilePicture {name} file={receivedFile ?? sentFile} />
         <span class="file">

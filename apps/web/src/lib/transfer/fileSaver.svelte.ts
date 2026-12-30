@@ -35,8 +35,12 @@ export class FileSaver {
     }
   }
 
-  /** Lets the browser drop the files. It reads from their addresses for as long as it's saving, so this is only for when they are finished with. */
-  release(): void {
-    for (const { address } of this.saved) URL.revokeObjectURL(address);
+  /** Lets the browser drop files. It reads from their addresses for as long as it's saving, so this is only for when they are finished with. */
+  forget(files: SavableFile[]): void {
+    for (const { file } of files) {
+      const entry = this.saved.find(saved => saved.file === file);
+      if (entry) URL.revokeObjectURL(entry.address);
+      this.saved = this.saved.filter(saved => saved !== entry);
+    }
   }
 }

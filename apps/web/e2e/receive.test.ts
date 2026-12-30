@@ -153,17 +153,109 @@ test("a second tab leaves the first one's files alone, and clears them once the 
   await expect.poll(() => listStoredFiles(secondTab)).toEqual([]);
 });
 
-test("the next transfer clears the files of the last one", async ({ page, commandLine }) => {
-  const code = await sendFromCommandLine(commandLine, { "a.txt": Buffer.from("hello") });
-  await page.goto("/");
+test("Receive more keeps the files, and Clear deletes them after a question", async ({ page, commandLine }) => {
+  const earlier = randomBytes(1000);
+  const later = randomBytes(2000);
   const panel = receivePanel(page);
-  await panel.enterCode(code);
+  await page.goto(`/#${await sendFromCommandLine(commandLine, { "a.bin": earlier })}`);
   await panel.press("Accept");
   await expect(panel.stage).toHaveText("Received");
-  expect(await listStoredFiles(page)).toHaveLength(1);
   await panel.press("Receive more");
-  await expect(page.getByLabel("Code")).toBeVisible();
+
+  await panel.enterCode(await sendFromCommandLine(commandLine, { "b.bin": later }));
+  await expect(page.getByRole("listitem")).toHaveCount(1);
+  await panel.press("Accept");
+  await expect(panel.stage).toHaveText("Received");
+  expect((await panel.save("a.bin")).equals(earlier)).toBe(true);
+  expect((await panel.save("b.bin")).equals(later)).toBe(true);
+
+  await panel.press("Receive more");
+  await panel.press("Clear");
+  await page.getByRole("group").getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByRole("listitem")).toHaveCount(0);
   await expect.poll(() => listStoredFiles(page)).toEqual([]);
+});
+
+test("after a break the files that arrived stay, and the missing ones leave the list only when a new offer is accepted", async ({ page, commandLine }) => {
+  const first = randomBytes(1_000_000);
+  const panel = receivePanel(page);
+  const rowFor = (name: string) => page.getByRole("listitem").filter({ hasText: name });
+  await page.goto(`/#${await sendFromCommandLine(commandLine, { "first.bin": first, "second.bin": randomBytes(400_000_000) })}`);
+  await panel.press("Accept");
+  await expect(page.getByRole("button", { name: "Save first.bin" })).toBeVisible();
+  commandLine.interrupt();
+  await expect(panel.stage).toHaveText("Not received");
+
+  await panel.enterCode(await sendFromCommandLine(commandLine, { "third.bin": first }));
+  await panel.press("Decline");
+  await expect(panel.stage).toHaveText("Declined");
+  await expect(rowFor("second.bin")).toBeVisible();
+  await panel.press("Receive more");
+
+  await panel.enterCode(await sendFromCommandLine(commandLine, { "fourth.bin": first }));
+  await panel.press("Accept");
+  await expect(panel.stage).toHaveText("Received");
+  await expect(page.getByRole("listitem")).toHaveCount(2);
+  expect((await panel.save("first.bin")).equals(first)).toBe(true);
+});
+
+test("a code link works on a page with a finished receive or send", async ({ ownerPage, openBrowser, commandLine }) => {
+  const [page] = (await openBrowser()).pages() as [Page];
+  const panel = receivePanel(page);
+  await ownerPage.goto("/");
+  await ownerPage.getByLabel("Choose files").setInputFiles([{ name: "a.bin", mimeType: "", buffer: Buffer.alloc(5000) }]);
+  await page.goto(`/#${await ownerPage.getByText(CODE_PATTERN).innerText()}`);
+  await panel.press("Accept");
+  await expect(panel.stage).toHaveText("Received");
+  await expect(ownerPage.getByRole("heading", { name: "Sent" })).toBeVisible();
+
+  for (const openPage of [page, ownerPage]) {
+    const code = await sendFromCommandLine(commandLine, { "b.bin": Buffer.alloc(3000) });
+    await openPage.evaluate(hash => (location.href = `/#${hash}`), code);
+    await receivePanel(openPage).press("Decline");
+    await expect(receivePanel(openPage).stage).toHaveText("Declined");
+    expect(await commandLine.waitForExit()).toBe(1);
+  }
+});
+
+test("files that were saved can be cleared to make space for an offer", async ({ page, commandLine }) => {
+  await page.addInitScript(() => {
+    StorageManager.prototype.estimate = async () => {
+      return { quota: 10_000, usage: Object.hasOwn(window, "isFull") ? 9000 : 0 };
+    };
+  });
+  const panel = receivePanel(page);
+  await page.goto(`/#${await sendFromCommandLine(commandLine, { "saved.bin": Buffer.alloc(3000), "unsaved.bin": Buffer.alloc(3000) })}`);
+  await panel.press("Accept");
+  await expect(panel.stage).toHaveText("Received");
+  await panel.save("saved.bin");
+  await page.evaluate(() => Object.assign(window, { isFull: true }));
+  await panel.press("Receive more");
+  await panel.enterCode(await sendFromCommandLine(commandLine, { "next.bin": Buffer.alloc(3000) }));
+  await expect(panel.stage).toHaveText("Not enough space");
+  await page.evaluate(() => Reflect.deleteProperty(window, "isFull"));
+  await panel.press("Clear saved files");
+  await panel.press("Accept");
+  await expect(panel.stage).toHaveText("Received");
+  await expect(page.getByRole("listitem")).toHaveText([/next\.bin/, /unsaved\.bin/]);
+  await expect.poll(async () => (await listStoredFiles(page)).flat()).toHaveLength(2);
+});
+
+test("the browser asks before a page with files that are not saved reloads", async ({ page, commandLine }) => {
+  const panel = receivePanel(page);
+  await page.goto("/");
+  await panel.enterCode(await sendFromCommandLine(commandLine, { "a.bin": Buffer.alloc(3000) }));
+  await panel.press("Accept");
+  await expect(panel.stage).toHaveText("Received");
+  const questions: string[] = [];
+  page.on("dialog", dialog => {
+    questions.push(dialog.type());
+    void dialog.accept();
+  });
+  await page.reload();
+  expect(questions).toEqual(["beforeunload"]);
+  await page.reload();
+  expect(questions).toHaveLength(1);
 });
 
 test("files that are dropped on the page during a receive are not sent", async ({ ownerPage, commandLine }) => {

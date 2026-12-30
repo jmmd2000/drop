@@ -16,6 +16,8 @@ import type { DailyBudget } from "./limits/dailyBudget";
 import { createTransferRoutes } from "./limits/transferRoutes";
 import type { TransferSettings } from "./limits/transferSettings";
 import type { RelayHub } from "./relay/hub";
+import type { DailyTotals } from "./stats/dailyTotals";
+import { createStatsRoutes } from "./stats/statsRoutes";
 import { createSite, siteHeaders } from "./site";
 
 const MAX_API_BODY_BYTES = 16 * 1024;
@@ -27,6 +29,7 @@ export interface HTTPServices {
   access: AccessControl;
   transferSettings: TransferSettings;
   dailyBudget: DailyBudget;
+  dailyTotals: DailyTotals;
 }
 
 /** Lets a request change something only when it says that it comes from the site itself. A browser won't let another site say so. */
@@ -53,7 +56,7 @@ const preventCaching: MiddlewareHandler = async (context, next) => {
 };
 
 /** The routes. The relay's own rules are in the hub. */
-export function createHTTPApp({ config, hub, database, access, transferSettings, dailyBudget }: HTTPServices): Hono<HTTPEnvironment> {
+export function createHTTPApp({ config, hub, database, access, transferSettings, dailyBudget, dailyTotals }: HTTPServices): Hono<HTTPEnvironment> {
   const app = new Hono<HTTPEnvironment>();
   app.use(siteHeaders);
   app.onError((error, context) => {
@@ -78,6 +81,7 @@ export function createHTTPApp({ config, hub, database, access, transferSettings,
   app.route("/api", createSignInRoutes(config, access, hub, transferSettings));
   app.route("/api", createInviteRoutes(config, access, hub));
   app.route("/api", createTransferRoutes(config, access, transferSettings, dailyBudget));
+  app.route("/api", createStatsRoutes(access, dailyBudget, dailyTotals));
   app.all("/api/*", context => errorResponse(context, 404, "notFound"));
 
   app.get(

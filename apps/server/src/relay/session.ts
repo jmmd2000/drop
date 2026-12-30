@@ -51,7 +51,8 @@ export class RelaySession {
   private readonly dailyBudget: DailyBudget;
   private readonly dailyLimits: DailyLimits;
   private readonly onLimit: (session: RelaySession, code: ServerErrorCode) => void;
-  private forwardedBytes = 0;
+  /** How much has moved, both ways. */
+  forwardedBytes = 0;
   private lastForwardAt = performance.now();
   /** For how long data has moved. */
   movingMs = 0;

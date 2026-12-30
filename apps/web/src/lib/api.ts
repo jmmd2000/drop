@@ -3,6 +3,7 @@ import {
   buildSchema,
   createdInviteSchema,
   inviteListSchema,
+  statsSchema,
   transferStatusSchema,
   whoAmISchema,
   type APIErrorCode,
@@ -10,6 +11,8 @@ import {
   type InviteSummary,
   type NewInviteRequest,
   type SignInRequest,
+  type Stats,
+  type StatsRange,
   type TransferLimits,
   type TransferStatus,
   type WhoAmI,
@@ -62,6 +65,11 @@ export function signOutEverywhere(): Promise<APIResult<void>> {
 /** What the server runs. */
 export function getBuild(): Promise<APIResult<Build>> {
   return callAPI("GET", "/health", buildSchema);
+}
+
+/** How much the server was used over the last days. */
+export function getStats(range: StatsRange): Promise<APIResult<Stats>> {
+  return callAPI("GET", `/stats?days=${range}`, statsSchema);
 }
 
 /** Whether transfers are paused, their limits, and how much has moved today. */

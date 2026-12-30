@@ -57,7 +57,7 @@ export async function startApp(config: Config): Promise<RunningApp> {
   const hub = new RelayHub({ config, dailyBudget, dailyTotals, access, settings: transferSettings });
   // Encrypted data doesn't compress, so compression would only cost time.
   const webSocketServer = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false });
-  const server = serve({ fetch: createHTTPApp({ config, hub, database, access, transferSettings, dailyBudget }).fetch, port: config.PORT, websocket: { server: webSocketServer } });
+  const server = serve({ fetch: createHTTPApp({ config, hub, database, access, transferSettings, dailyBudget, dailyTotals }).fetch, port: config.PORT, websocket: { server: webSocketServer } });
   await once(server, "listening");
 
   return {

@@ -1,11 +1,13 @@
 <script module lang="ts">
   import AccessSection from "../lib/components/AccessSection.svelte";
+  import StatsSection from "../lib/components/StatsSection.svelte";
   import TransfersSection from "../lib/components/TransfersSection.svelte";
 
   /** Each section has an address of its own. */
   export const SETTINGS_SECTIONS = [
     { address: "/settings", name: "Access", Section: AccessSection },
     { address: "/settings/transfers", name: "Transfers", Section: TransfersSection },
+    { address: "/settings/stats", name: "Stats", Section: StatsSection },
   ];
 </script>
 

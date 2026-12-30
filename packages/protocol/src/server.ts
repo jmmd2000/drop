@@ -3,6 +3,7 @@ export { newInviteRequestSchema, openInviteRequestSchema, signInRequestSchema, t
 export { HIGHEST_ROOM, makeRoomNumber } from "./format/code";
 export { MAX_FRAME_BYTES } from "./format/frames";
 export { DEFAULT_LIMITS, pauseRequestSchema, transferLimitsSchema, type TransferLimits, type TransferStatus } from "./format/limits";
+export { statsRangeSchema, type Stats, type StatsRange } from "./format/stats";
 export {
   clientMessageSchema,
   clientVersionSchema,

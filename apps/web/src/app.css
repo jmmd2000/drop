@@ -15,6 +15,8 @@
   --colour-field-text: light-dark(oklch(0.21 0.02 262), oklch(0.95 0.006 262));
   --colour-field-quiet: light-dark(oklch(0.47 0.02 262), oklch(0.73 0.017 262));
   --colour-switch-on: light-dark(oklch(0.47 0.195 262), oklch(0.6 0.18 262));
+  --colour-chart: light-dark(oklch(0.55 0.19 262), oklch(0.63 0.17 262));
+  --colour-chart-line: light-dark(oklch(0.91 0.008 262), oklch(0.3 0.02 262));
   --colour-focus: light-dark(oklch(0.47 0.195 262), oklch(0.76 0.12 262));
   --colour-error: light-dark(oklch(0.5 0.18 27), oklch(0.75 0.14 27));
 

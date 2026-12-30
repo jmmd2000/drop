@@ -366,9 +366,10 @@ export class RelayHub {
   }
 
   /** Counts a transfer once it's known how it ended. No report means that the connection was lost. */
-  private countTransfer({ outcome, movingMs }: RelaySession): void {
+  private countTransfer({ outcome, movingMs, forwardedBytes }: RelaySession): void {
     this.dailyTotals.add(outcome ?? "connectionLost");
     this.dailyTotals.add("movingMs", Math.round(movingMs));
+    this.dailyTotals.add("movedBytes", forwardedBytes);
   }
 
   private countRefusal(code: ServerErrorCode): void {

@@ -32,6 +32,12 @@ export class DailyBudget {
     return this.totalBytes;
   }
 
+  /** What everyone moved on each day from this one on. Days when nothing moved are left out. */
+  bytesSince(day: string): { day: string; bytes: number }[] {
+    this.save();
+    return this.store.since(day);
+  }
+
   /** Whether this key can still move something today. */
   hasRoom(key: string, limits: DailyLimits): boolean {
     this.startNewDayIfDue();

@@ -109,3 +109,17 @@ test("limits that can't be used are not saved, and the page says why", async ({ 
   await expect(ownerPage.getByLabel("Daily limit per IP address")).toHaveAccessibleDescription(/daily limit for everyone/);
   expect(saveCount).toBe(0);
 });
+
+test("each number in the chart can be reached with the keyboard", async ({ ownerPage }) => {
+  await ownerPage.goto("/settings/stats");
+  await ownerPage.getByRole("button", { name: "7 days" }).click();
+  const chart = ownerPage.getByRole("slider", { name: "Data sent each day" });
+  await expect(chart).toHaveAttribute("aria-valuemax", "6");
+  await chart.focus();
+  await ownerPage.keyboard.press("ArrowRight");
+  await expect(chart).toHaveAttribute("aria-valuenow", "6");
+  await ownerPage.keyboard.press("ArrowLeft");
+  await expect(chart).toHaveAttribute("aria-valuenow", "5");
+  await ownerPage.keyboard.press("Home");
+  await expect(chart).toHaveAttribute("aria-valuetext", /: 0 B$/);
+});

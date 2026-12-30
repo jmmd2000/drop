@@ -20,14 +20,14 @@ beforeEach(async () => {
 
 afterEach(() => rm(folder, { recursive: true }));
 
-/** Stops the server, and gives what it saved, except for the time that data moved. */
+/** Stops the server, and gives what it saved, except for how much data moved and for how long. */
 async function stopAndRead(): Promise<Record<string, number>> {
   await expect.poll(() => app.hub.counts.connections).toBe(0);
   await app.stop();
   const database = openDatabase(path.join(folder, "drop.sqlite"));
   const totals = new TotalsStore(database).since("2000-01-01");
   database.close();
-  return Object.fromEntries(totals.filter(({ name }) => name !== "movingMs").map(({ name, amount }) => [name, amount]));
+  return Object.fromEntries(totals.filter(({ name }) => name !== "movingMs" && name !== "movedBytes").map(({ name, amount }) => [name, amount]));
 }
 
 const files: FileSource[] = [

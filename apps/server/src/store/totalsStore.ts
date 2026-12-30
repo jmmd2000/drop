@@ -14,7 +14,9 @@ export type TotalName =
   | "tooManyTries"
   | "overLimit"
   /** For how many milliseconds data moved, over every transfer. */
-  | "movingMs";
+  | "movingMs"
+  /** How much moved in that time. */
+  | "movedBytes";
 
 /** A day is written like 2026-11-09. */
 export interface DayTotal {

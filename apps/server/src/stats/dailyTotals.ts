@@ -26,6 +26,14 @@ export class DailyTotals {
     this.unsaved.set(day, counts);
   }
 
+  /** Adds up everything from this day on. */
+  since(day: string): Map<TotalName, number> {
+    this.save();
+    const sums = new Map<TotalName, number>();
+    for (const { name, amount } of this.store.since(day)) sums.set(name, (sums.get(name) ?? 0) + amount);
+    return sums;
+  }
+
   /** A failure must not touch a transfer, so what couldn't be saved waits for the next time. */
   save(): void {
     if (this.unsaved.size === 0) return;

@@ -98,6 +98,7 @@ test("a cancel by the other side says so, and another send starts without a relo
   commandLine.run(["receive", await pickFiles(ownerPage, [largePath]), "--yes"]);
   await expect(sendStage(ownerPage)).toHaveText("Sending");
   await expect(ownerPage.getByText(/ of 400\.0 MB/)).toBeVisible();
+  await expect(ownerPage).toHaveTitle(/^\d+% \| Drop$/);
   commandLine.interrupt();
   await expect(ownerPage.getByText("The other person cancelled.", { exact: true })).toBeVisible();
 

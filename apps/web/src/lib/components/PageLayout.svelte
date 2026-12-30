@@ -5,8 +5,8 @@
   import ThemeButton from "./ThemeButton.svelte";
 
   interface Props {
-    /** What the browser's tab says. */
-    title: string;
+    /** What the browser's tab says before the name of the site. The home page needs nothing. */
+    title?: string;
     children: Snippet;
   }
 
@@ -14,7 +14,7 @@
 </script>
 
 <svelte:head>
-  <title>{title} | Drop</title>
+  <title>{title ? `${title} | Drop` : "Drop"}</title>
 </svelte:head>
 
 <div class="layout">

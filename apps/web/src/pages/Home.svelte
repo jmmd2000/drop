@@ -6,6 +6,7 @@
   import PageLayout from "../lib/components/PageLayout.svelte";
   import ReceivePanel from "../lib/components/ReceivePanel.svelte";
   import SendPanel from "../lib/components/SendPanel.svelte";
+  import { progressShare } from "../lib/transfer/progressShare";
   import type { ReceiveTransfer } from "../lib/transfer/receiveTransfer.svelte";
   import type { SendTransfer } from "../lib/transfer/sendTransfer.svelte";
   import { whoAmIAtLoad } from "../lib/whoAmI";
@@ -27,6 +28,14 @@
   let whoAmI = $state.raw<WhoAmI | null>(null);
   let send = $state.raw<SendTransfer | null>(null);
   let receive = $state.raw<ReceiveTransfer | null>(null);
+  /** Shows how a transfer is going to someone who is in another tab. */
+  const title = $derived.by(() => {
+    const stage = send?.stage ?? receive?.stage;
+    if (stage?.name === "sending" || stage?.name === "receiving") return `${Math.floor(progressShare(stage.progress) * 100)}%`;
+    if (stage?.name === "finished") return send ? "Sent" : "Received";
+    return undefined;
+  });
+
   async function refresh(): Promise<void> {
     whoAmI = await getWhoAmI();
   }
@@ -34,7 +43,7 @@
   void whoAmIAtLoad.then(answer => (whoAmI = answer));
 </script>
 
-<PageLayout title="Drop">
+<PageLayout {title}>
   <h1 class="visually-hidden">Drop</h1>
   {#if !isSecureContext}
     <!-- Browsers only allow encryption on a secure address. -->

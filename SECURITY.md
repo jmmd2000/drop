@@ -1,6 +1,6 @@
 # Security policy
 
-Nobody has audited Drop. The [threat model](docs/threat-model.md) lists what Drop is designed to protect against.
+Nobody has audited Drop. The [threat model](docs/threat-model.md) lists what Drop protects against.
 
 ## Report a problem
 
@@ -14,7 +14,7 @@ Include this information:
 
 Add a small example if you can.
 
-One person maintains Drop in their spare time. An answer can take one or two weeks.
+I maintain Drop in my spare time. An answer can take one or two weeks.
 
 ## Versions
 

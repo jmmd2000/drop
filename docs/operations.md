@@ -1,6 +1,6 @@
 # Operations
 
-This page is for the owner of a Drop server that runs with the `docker-compose.yml` in this repo. Run every command from the repo's folder.
+These steps are for a server that runs with the `docker-compose.yml` in this repo. Run every command from the repo's folder.
 
 ## What is stored
 
@@ -52,7 +52,7 @@ To undo an upgrade, set `DROP_VERSION` to the version before it. That version st
 
 ## Limits
 
-The owner changes these limits on the settings page. A change applies from the next code or transfer:
+Change these limits on the settings page. A change applies from the next code or transfer:
 
 | Limit                               | Default    |
 | ----------------------------------- | ---------- |
@@ -120,7 +120,7 @@ With a proxy in front and `TRUSTED_PROXIES=0`, every visitor has the proxy's add
 1. Set a new `OWNER_PASSWORD` in `.env`.
 2. Run `docker compose up --detach`.
 
-This also signs the owner out everywhere. Invites stay valid.
+This also signs you out everywhere. Invites stay valid.
 
 ### Lost phone or laptop
 

@@ -10,6 +10,8 @@ export default defineConfig({
   fullyParallel: true,
   workers: 4,
   reporter: "line",
+  // A browser sometimes hangs before it opens a page on a busy CI machine.
+  retries: process.env.CI ? 1 : 0,
   use: { baseURL: SITE_URL },
   projects: [
     { name: "chromium", use: { browserName: "chromium" } },

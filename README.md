@@ -1,14 +1,18 @@
 # Drop
 
+[![npm version](https://img.shields.io/npm/v/%40jamesmddoyle%2Fdrop?color=124ec7)](https://www.npmjs.com/package/@jamesmddoyle/drop)
+[![CI](https://github.com/jmmd2000/drop/actions/workflows/ci.yml/badge.svg)](https://github.com/jmmd2000/drop/actions/workflows/ci.yml)
+[![Licence](https://img.shields.io/badge/licence-MIT-124ec7)](LICENSE)
+
 Drop sends files from one device to another with a short code. The sending device encrypts the files, and the receiving device decrypts them. The server between the devices cannot read the files. You run the server yourself. You can send from a browser or a terminal, on a phone or a computer.
 
 ![Drop's start page, with a code for sending files to this computer](docs/start-page.png)
 
-**Warning:** Do not use Drop where a mistake can cause harm to a person. Nobody has audited it. The key exchange follows a published standard, but its code and the rest of Drop were written for this project. Drop has not been tested on a real iPhone.
+**Warning:** Do not use Drop where a mistake can cause harm to a person. Nobody has audited it. The key exchange follows a published standard, but I wrote its code and the rest of Drop myself. I have not tested Drop on a real iPhone.
 
 ## Other tools
 
-[croc](https://github.com/schollz/croc) and [magic-wormhole](https://github.com/magic-wormhole/magic-wormhole) also send files with a short code. More people have examined their code. They run in a terminal. Drop also runs in a browser, so you and the person you send to do not need to install it. The author also built Drop to learn how a key exchange like theirs works.
+[croc](https://github.com/schollz/croc) and [magic-wormhole](https://github.com/magic-wormhole/magic-wormhole) also send files with a short code. More people have examined their code. They run in a terminal. Drop also runs in a browser, so you and the person you send to do not need to install it.
 
 ## Features
 

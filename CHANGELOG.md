@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- In Safari, a cancel at the moment that the page connects no longer leaves it on "Connecting".
 - A file that has arrived stays when the connection drops, or when the receiver cancels, just before the sender hears about it. The browser deleted it and still showed a Save button.
 
 ## [1.0.1] - 2026-12-30

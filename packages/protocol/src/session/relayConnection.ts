@@ -36,7 +36,10 @@ export class RelayConnection implements Transport {
     const connection = new RelayConnection(socket);
     const opened = new Promise<RelayConnection>((resolve, reject) => {
       socket.addEventListener("open", () => resolve(connection));
-      socket.addEventListener("error", () => reject(new DropError("serverUnreachable", `Could not connect to ${siteURL}`)));
+      const fail = () => reject(new DropError("serverUnreachable", `Could not connect to ${siteURL}`));
+      socket.addEventListener("error", fail);
+      // Safari's engine can leave out the error when this side closes a socket that is still opening.
+      socket.addEventListener("close", fail);
     });
     return runCancellable(
       signal,

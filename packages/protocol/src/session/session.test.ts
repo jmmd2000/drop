@@ -108,7 +108,7 @@ describe("a transfer", () => {
 
 describe("a file that has arrived whole stays", () => {
   /** Runs both sides, and calls back once the receiver has kept the file and before it confirms it. */
-  async function interruptAfterKeeping(interrupt: (sender: Transport, receiver: AbortController) => void) {
+  async function interruptAfterKeeping(files: FileSource[], interrupt: (sender: Transport, receiver: AbortController) => void) {
     const [senderSide, receiverSide] = createTransportPair();
     const controller = new AbortController();
     const { stored, createSink } = createMemorySinks();
@@ -121,24 +121,51 @@ describe("a file that has arrived whole stays", () => {
       return { ...sink, finish };
     };
     const events: TransferEvent[] = [];
-    const sending = sendFiles({ transport: senderSide, code: CODE, files: [file], onEvent: ignoreEvents });
+    const sending = sendFiles({ transport: senderSide, code: CODE, files, onEvent: ignoreEvents });
     const receiving = receiveFiles({ transport: receiverSide, code: CODE, decide: async () => createInterruptedSink, signal: controller.signal, onEvent: event => events.push(event) });
     const [, received] = await Promise.allSettled([sending, receiving]);
     return { received, kept: stored[0], lastEvent: events.at(-1) };
   }
 
   test("when the connection ends before it is confirmed", async () => {
-    const { received, kept, lastEvent } = await interruptAfterKeeping(sender => void sender.close());
+    const { received, kept, lastEvent } = await interruptAfterKeeping([file, file], sender => void sender.close());
     expect(received).toMatchObject({ status: "rejected", reason: { code: "peerLeft" } });
     expect(kept?.content).toEqual(file.content);
     expect(lastEvent).toMatchObject({ type: "fileFinished", fileNumber: 0 });
   });
 
   test("when the receiver cancels before it is confirmed", async () => {
-    const { received, kept, lastEvent } = await interruptAfterKeeping((_sender, receiver) => receiver.abort());
+    const { received, kept, lastEvent } = await interruptAfterKeeping([file], (_sender, receiver) => receiver.abort());
     expect(received).toMatchObject({ status: "rejected", reason: { code: "cancelled" } });
     expect(kept?.content).toEqual(file.content);
     expect(lastEvent).toMatchObject({ type: "fileFinished", fileNumber: 0 });
+  });
+});
+
+describe("once every file has arrived", () => {
+  /** Runs both sides, and calls back when the sender hears that the last file has arrived. */
+  async function interruptBeforeDone(interrupt: (transports: [Transport, Transport], sender: AbortController) => void) {
+    const transports = createTransportPair();
+    const controller = new AbortController();
+    const onEvent = (event: TransferEvent) => {
+      if (event.type === "fileFinished") interrupt(transports, controller);
+    };
+    const sending = sendFiles({ transport: transports[0], code: CODE, files: [file], signal: controller.signal, onEvent });
+    const receiving = receiveFiles({ transport: transports[1], code: CODE, decide: async () => createMemorySinks().createSink, onEvent: ignoreEvents });
+    return Promise.allSettled([sending, receiving]);
+  }
+
+  test("a connection that breaks leaves both sides finished", async () => {
+    const results = await interruptBeforeDone(transports => transports.forEach(transport => void transport.close()));
+    expect(results).toEqual([
+      { status: "fulfilled", value: undefined },
+      { status: "fulfilled", value: true },
+    ]);
+  });
+
+  test("a cancel is still a cancel", async () => {
+    const [sent] = await interruptBeforeDone((_transports, sender) => sender.abort());
+    expect(sent).toMatchObject({ status: "rejected", reason: { code: "cancelled" } });
   });
 });
 

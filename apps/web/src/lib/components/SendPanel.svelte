@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { describeArrived } from "../transfer/countFiles";
   import { messageForFailure, PEER_QUIET } from "../transfer/failureMessages";
+  import type { Failure } from "../transfer/messages";
   import type { PickedItem } from "../transfer/pickedFiles";
-  import type { FileRow } from "../transfer/receivedFiles.svelte";
   import { progressShare } from "../transfer/progressShare";
-  import { SendTransfer, type SendStage } from "../transfer/sendTransfer.svelte";
+  import { SendJob } from "../transfer/sendJob.svelte";
+  import type { SendStage } from "../transfer/sendTransfer.svelte";
   import Button from "./Button.svelte";
   import CodeToShare from "./CodeToShare.svelte";
   import FilePicker from "./FilePicker.svelte";
@@ -18,7 +20,7 @@
     /** Called when they are sent or cancelled. */
     onreadyend?: () => void;
     /** The send that is on the page. */
-    transfer: SendTransfer | null;
+    job: SendJob | null;
     /** The code of someone who asked for files. They get the files, and no new code is made. */
     requestCode?: string;
     /** Called when nothing more can be sent to them. */
@@ -35,21 +37,18 @@
     onend?: () => void;
   }
 
-  let { readyItems = null, onreadyend, transfer = $bindable(), requestCode, onrequestend, detail, maxBytes, blockedReason, ignoresDrops, onend }: Props = $props();
+  let { readyItems = null, onreadyend, job = $bindable(), requestCode, onrequestend, detail, maxBytes, blockedReason, ignoresDrops, onend }: Props = $props();
 
-  const stage = $derived(transfer?.stage ?? null);
-  const items = $derived(transfer?.items ?? []);
+  const stage = $derived(job?.stage ?? null);
   const isPeerQuiet = $derived(stage?.name === "sending" && stage.isPeerQuiet);
-  const isOver = $derived(stage?.name === "finished" || stage?.name === "failed");
-
-  function describeRow(item: PickedItem, index: number): FileRow {
-    return { id: String(index), name: item.name, size: item.size, sentFile: item instanceof File ? item : undefined, isConfirmed: index < (transfer?.confirmedCount ?? 0) };
-  }
+  const arrivedCount = $derived(job?.arrived.length ?? 0);
+  const hasPartlyArrived = $derived(stage?.name === "failed" && arrivedCount > 0);
+  const canSend = $derived(job !== null && !blockedReason && !requestCode);
 
   let section: HTMLElement;
 
   $effect(() => {
-    if (isOver) onend?.();
+    if (job?.isOver) onend?.();
   });
 
   const STATUS: Record<SendStage["name"], string> = {
@@ -62,33 +61,68 @@
   };
 
   function describeStage(current: SendStage): string | undefined {
-    if (current.name === "waiting") return "Scan this or type it on the other device";
-    if (current.name === "failed") return messageForFailure(current.failure);
+    if (current.name === "waiting") return job?.isResumed ? describeOtherPage(job.arrivedEarlierCount) : "Scan this or type it on the other device";
+    if (current.name === "failed") return describeFailure(current.failure);
+    if (current.name === "finished") return describeEnd();
     return isPeerQuiet ? PEER_QUIET.detail : undefined;
   }
 
+  function describeOtherPage(count: number): string {
+    return `Type this on the page with the ${count === 1 ? "file" : `${count} files`} that arrived`;
+  }
+
+  function describeFailure(failure: Failure): string {
+    if (blockedReason) return blockedReason;
+    if (!job?.badFile) return messageForFailure(failure);
+    return failure.code === "fileChanged" ? `${job.badFile.name} changed after you picked it.` : `${job.badFile.name} can't be read.`;
+  }
+
+  /** Only a send that took more than one try has something to add. */
+  function describeEnd(): string | undefined {
+    if (!job?.isResumed) return undefined;
+    const sentNow = `${arrivedCount - job.arrivedEarlierCount} sent now, ${job.arrivedEarlierCount} arrived earlier`;
+    const leftOut = job.items.length - arrivedCount;
+    return leftOut > 0 ? `${sentNow}, ${leftOut} left out` : sentNow;
+  }
+
+  /** The buttons for another try. Null leaves one out. */
+  const missingLabel = $derived.by(() => {
+    const count = job?.missing.length ?? 0;
+    if (!canSend || !job?.canTryAgain || count === 0) return null;
+    if (job.badFile) return count === 1 ? "Send the other file" : `Send the other ${count}`;
+    if (arrivedCount === 0) return "Send again";
+    return count === 1 ? "Send the missing file" : `Send the missing ${count}`;
+  });
+  const allLabel = $derived.by(() => {
+    if (!canSend || !job) return null;
+    const isUseful = job.stage.name === "finished" ? job.isResumed : job.canTryAgain && !job.badFile && arrivedCount > 0;
+    if (!isUseful) return null;
+    return job.readable.length === 1 ? "Send it again" : `Send all ${job.readable.length}`;
+  });
+
   const title = $derived.by(() => {
     if (!stage) return undefined;
+    if (hasPartlyArrived) return describeArrived(arrivedCount, job?.items.length ?? 0);
     return isPeerQuiet ? PEER_QUIET.title : STATUS[stage.name];
   });
   const stageDetail = $derived(stage ? describeStage(stage) : undefined);
 
   function sendReady(): void {
     if (!readyItems) return;
-    transfer = new SendTransfer(readyItems);
+    job = new SendJob(readyItems);
     onreadyend?.();
   }
 
   function startAgain(): void {
     section.focus();
-    transfer = null;
+    job = null;
     if (requestCode) onrequestend?.();
   }
 </script>
 
 <section aria-label="Send" tabindex="-1" bind:this={section}>
   <StageAnnouncement {title} detail={stageDetail} />
-  {#if transfer && stage && title}
+  {#if job && stage && title}
     <TransferStage
       {title}
       detail={stageDetail}
@@ -96,29 +130,35 @@
       isStopped={stage.name === "failed" || isPeerQuiet}
       share={stage.name === "sending" ? progressShare(stage.progress) : null}
       showsCode={stage.name === "waiting"}
-      rows={items.map(describeRow)}
+      isCodeForTyping={job.isResumed}
+      rows={job.rows}
+      showsMissing={hasPartlyArrived}
     >
       {#if stage.name === "waiting"}
-        <CodeToShare code={stage.code} expiresAt={stage.expiresAt} />
+        <CodeToShare code={stage.code} expiresAt={stage.expiresAt} isForTyping={job.isResumed} />
       {:else if stage.name === "sending"}
         <TransferProgress label="Sending" progress={stage.progress} isMoving={!isPeerQuiet} />
       {/if}
 
       {#snippet actions()}
-        {#if stage.name === "failed" && !blockedReason && !requestCode}
-          <Button onclick={() => (transfer = new SendTransfer(items, requestCode))}>Send again</Button>
+        {#if missingLabel}
+          <Button onclick={() => job?.sendMissing()}>{missingLabel}</Button>
         {/if}
         {#if stage.name === "finished"}
           <Button onclick={startAgain}>{requestCode ? "Close" : "Send more"}</Button>
-        {:else if stage.name === "failed"}
+        {/if}
+        {#if allLabel}
+          <Button variant={missingLabel || stage.name === "finished" ? "secondary" : "primary"} onclick={() => job?.sendAll()}>{allLabel}</Button>
+        {/if}
+        {#if stage.name === "failed"}
           <Button variant="secondary" onclick={startAgain}>{requestCode ? "Close" : "Send others"}</Button>
-        {:else}
-          <Button variant="secondary" onclick={() => transfer?.cancel()}>Cancel</Button>
+        {:else if stage.name !== "finished"}
+          <Button variant="secondary" onclick={() => job?.cancel()}>Cancel</Button>
         {/if}
       {/snippet}
     </TransferStage>
   {:else if readyItems}
-    <TransferStage title="Send these files?" rows={readyItems.map(describeRow)}>
+    <TransferStage title="Send these files?" rows={readyItems.map((item, index) => ({ id: String(index), name: item.name, size: item.size, sentFile: item instanceof File ? item : undefined }))}>
       {#snippet actions()}
         <Button onclick={sendReady}>Send</Button>
         <Button variant="secondary" onclick={onreadyend}>Cancel</Button>
@@ -132,7 +172,7 @@
       {detail}
       {maxBytes}
       {ignoresDrops}
-      onpick={picked => (transfer = new SendTransfer(picked, requestCode))}
+      onpick={picked => (job = new SendJob(picked, requestCode))}
       oncancel={requestCode ? onrequestend : undefined}
     />
   {/if}

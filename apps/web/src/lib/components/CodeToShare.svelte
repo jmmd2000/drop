@@ -7,21 +7,27 @@
     code: string;
     /** In milliseconds since 1970. */
     expiresAt: number;
+    /** Leaves out the link and its QR code. Those can open a new tab, and this code is for a page that is open already. */
+    isForTyping?: boolean;
   }
 
-  const { code, expiresAt }: Props = $props();
+  const { code, expiresAt, isForTyping = false }: Props = $props();
 
   const link = $derived(`${location.origin}/#${code}`);
 </script>
 
 <p class="code">{code}</p>
-<div class="share">
-  <QRCode text={link} label="QR code that opens the link" />
-  <div>
-    <p>Expires in <Countdown endsAt={expiresAt} /></p>
-    <CopyButton text={link} label="Copy link" />
+{#if isForTyping}
+  <p class="expiry">Expires in <Countdown endsAt={expiresAt} /></p>
+{:else}
+  <div class="share">
+    <QRCode text={link} label="QR code that opens the link" />
+    <div>
+      <p>Expires in <Countdown endsAt={expiresAt} /></p>
+      <CopyButton text={link} label="Copy link" />
+    </div>
   </div>
-</div>
+{/if}
 
 <style>
   .code {
@@ -31,6 +37,10 @@
     line-height: 1.05;
     letter-spacing: -0.04em;
     overflow-wrap: anywhere;
+  }
+
+  .expiry {
+    margin-block-start: 1.25rem;
   }
 
   .share {

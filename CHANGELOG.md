@@ -1,15 +1,17 @@
 # Changelog
 
-## [1.1.0] - Unreleased
+## [1.2.0] - Unreleased
 
 ### Added
 
 - Received files stay on the page while more files arrive, until you clear them. After a transfer breaks, you can type a new code under the files that arrived.
+- After a transfer breaks, one press makes a code for only the files that did not arrive. A file that cannot be read is named, and the others go without it.
 - Files that you saved can be cleared to make space for new ones.
 - The browser asks before you close a page that has files you did not save.
 
 ### Changed
 
+- A transfer counts as finished when the connection breaks after the last file has arrived.
 - A code link opens on a page where the last transfer has ended.
 
 ## [1.0.2] - 2026-12-30

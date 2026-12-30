@@ -264,6 +264,8 @@ The key exchange, the choice of path and the offer must finish within 30 seconds
 
 While the sender waits for an answer, it ends the session after 60 seconds without a message from the receiver. The receiver must answer when 8 or more chunks have no acknowledgement, and after `fileSent` and `done`. WebSocket pings do not show that a client has stopped, because a browser tab that hangs still answers them.
 
+Once the receiver has every file, a lost connection is not a failure. A side that knows the last file arrived counts the transfer as finished, with or without `done`. A `cancel` still ends it as cancelled.
+
 ## Cancellation
 
 Either side can end the session at any time. It sends `cancel` with a reason:

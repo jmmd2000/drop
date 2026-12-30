@@ -25,8 +25,8 @@
   <p class="summary"><span>{countFiles(rows)}</span> <span class="total">{formatBytes(totalSize(rows))}</span></p>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <ul bind:this={list} bind:clientHeight={listHeight} tabindex={isScrollable ? 0 : undefined}>
-    {#each rows as { id, name, size, receivedFile, sentFile, isConfirmed } (id)}
-      <li>
+    {#each rows as { id, name, size, receivedFile, sentFile, isConfirmed, isMissing } (id)}
+      <li class={{ isMissing }}>
         <FilePicture {name} file={receivedFile ?? sentFile} />
         <span class="file">
           <span class="name">{name}</span>
@@ -77,6 +77,12 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 0.875rem;
+    transition: padding-inline-start 240ms var(--ease);
+
+    /* One picture and the gap after it. */
+    &.isMissing {
+      padding-inline-start: 3.625rem;
+    }
   }
 
   .file {

@@ -6,9 +6,10 @@
   import { canStoreFiles, hasSpaceFor } from "../storage/privateStorage";
   import { prepareTabStorage } from "../storage/tabStorage";
   import { describeCodeProblem } from "../transfer/codeProblems";
+  import { describeArrived } from "../transfer/countFiles";
   import { messageForFailure, PEER_QUIET } from "../transfer/failureMessages";
   import { progressShare } from "../transfer/progressShare";
-  import { listSavable, ReceivedFiles } from "../transfer/receivedFiles.svelte";
+  import { listSavable, markMissing, ReceivedFiles } from "../transfer/receivedFiles.svelte";
   import { ReceiveTransfer, type ReceiveStage } from "../transfer/receiveTransfer.svelte";
   import { StandingRequest } from "../transfer/standingRequest.svelte";
   import Button from "./Button.svelte";
@@ -84,12 +85,23 @@
   };
 
   /** Only the offered files, while the person decides about them. */
-  const rows = $derived(stage?.name === "offered" ? (transfer?.rows ?? []) : [...(transfer?.rows ?? []), ...received.rows]);
+  const rows = $derived.by(() => {
+    const current = transfer?.rows ?? [];
+    if (stage?.name === "offered") return current;
+    return [...(stage?.name === "failed" ? markMissing(current) : current), ...received.rows];
+  });
+  /** How many files of this transfer a break left behind, when others arrived. */
+  const missingCount = $derived(stage?.name === "failed" && transfer && transfer.receivedFiles.length > 0 ? files.length - transfer.receivedFiles.length : 0);
   const savableFiles = $derived(listSavable([...(transfer?.rows ?? []), ...received.rows]));
   const canSaveAll = $derived(savableFiles.length > 1 && savableFiles.some(({ file }) => !saver.isSaved(file)));
 
   const isPeerQuiet = $derived(stage?.name === "receiving" && stage.isPeerQuiet);
   const isTooBig = $derived(stage?.name === "offered" && hasSpace === false);
+
+  const codeLabel = $derived.by(() => {
+    if (missingCount === 0) return "Code";
+    return missingCount === 1 ? "Code for the missing file" : `Code for the missing ${missingCount}`;
+  });
 
   function describeStage(current: ReceiveStage): string | undefined {
     switch (current.name) {
@@ -125,6 +137,7 @@
   const title = $derived.by(() => {
     if (!stage) return undefined;
     if (isPeerQuiet) return PEER_QUIET.title;
+    if (missingCount > 0) return describeArrived(files.length - missingCount, files.length);
     return isTooBig ? "Not enough space" : STATUS[stage.name];
   });
   const detail = $derived(stage ? describeStage(stage) : undefined);
@@ -225,6 +238,7 @@
       showsCode={stage.name === "asking"}
       {rows}
       hasForm={stage.name === "failed"}
+      showsMissing={missingCount > 0}
       {saver}
     >
       {#if stage.name === "asking"}
@@ -298,7 +312,7 @@
   {#await canStore then isPossible}
     {#if isPossible}
       <form onsubmit={submit}>
-        <TextField label="Code" bind:value={code} error={problem} placeholder="75-rib-security" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go">
+        <TextField label={codeLabel} bind:value={code} error={problem} placeholder="75-rib-security" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go">
           <Button type="submit">Receive</Button>
         </TextField>
       </form>

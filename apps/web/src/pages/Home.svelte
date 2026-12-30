@@ -11,7 +11,7 @@
   import { checkPickedFiles, type PickedItem } from "../lib/transfer/pickedFiles";
   import { progressShare } from "../lib/transfer/progressShare";
   import type { ReceiveTransfer } from "../lib/transfer/receiveTransfer.svelte";
-  import type { SendTransfer } from "../lib/transfer/sendTransfer.svelte";
+  import type { SendJob } from "../lib/transfer/sendJob.svelte";
   import { whoAmIAtLoad } from "../lib/whoAmI";
 
   type GuestInvite = Extract<WhoAmI, { role: "guest" }>["invite"];
@@ -29,7 +29,7 @@
   const canDrop = !matchMedia("(pointer: coarse)").matches;
 
   let whoAmI = $state.raw<WhoAmI | null>(null);
-  let send = $state.raw<SendTransfer | null>(null);
+  let send = $state.raw<SendJob | null>(null);
   let receive = $state.raw<ReceiveTransfer | null>(null);
   let showsKeptFiles = $state(false);
   /** The code of someone who asked for files, while this page sends to them. */
@@ -111,11 +111,11 @@
   {:else}
     <div class={{ isTwoColumns: isTwoColumns && !sharedItems && !send && !receive && !requestCode }}>
       {#if requestCode}
-        <div><SendPanel bind:transfer={send} {requestCode} onrequestend={() => (requestCode = null)} /></div>
+        <div><SendPanel bind:job={send} {requestCode} onrequestend={() => (requestCode = null)} /></div>
       {:else if whoAmI?.role === "guest"}
         <div hidden={receive !== null}>
           <SendPanel
-            bind:transfer={send}
+            bind:job={send}
             readyItems={sharedItems}
             onreadyend={() => (sharedItems = null)}
             detail={describeInvite(whoAmI.invite)}
@@ -134,7 +134,7 @@
       {:else if whoAmI?.role === "owner"}
         <div hidden={receive !== null}>
           <SendPanel
-            bind:transfer={send}
+            bind:job={send}
             readyItems={sharedItems}
             onreadyend={() => (sharedItems = null)}
             detail={canDrop ? "Drop files or a folder anywhere on the page" : undefined}

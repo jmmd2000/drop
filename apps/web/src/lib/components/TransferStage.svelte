@@ -17,24 +17,43 @@
     share?: number | null;
     /** The code takes the place of the title and the mark. */
     showsCode?: boolean;
+    /** The code has no QR code with it. */
+    isCodeForTyping?: boolean;
     rows: FileRow[];
     saver?: FileSaver;
     /** What the panel holds is a form, and the mark stays above it. */
     hasForm?: boolean;
+    /** Splits the mark, to show which files arrived. */
+    showsMissing?: boolean;
     children?: Snippet;
     actions: Snippet;
   }
 
-  const { title, detail, isDone = false, isStopped = false, share = null, showsCode = false, rows, saver, hasForm = false, children, actions }: Props = $props();
+  const {
+    title,
+    detail,
+    isDone = false,
+    isStopped = false,
+    share = null,
+    showsCode = false,
+    isCodeForTyping = false,
+    rows,
+    saver,
+    hasForm = false,
+    showsMissing = false,
+    children,
+    actions,
+  }: Props = $props();
 
   let element: HTMLElement;
   let actionsElement: HTMLElement;
 
+  const slices = $derived(showsMissing ? rows.map(row => !row.isMissing) : undefined);
   const isMoving = $derived(share !== null);
   const markPlace = $derived.by(() => {
-    if (showsCode) return "none";
+    if (showsCode) return isCodeForTyping ? "wideOnly" : "none";
     if (hasForm) return "aboveForm";
-    return isMoving ? "top" : "bottom";
+    return isMoving || showsMissing ? "top" : "bottom";
   });
 
   /** Progress gives the title again many times, and only a different one is a new stage. */
@@ -52,7 +71,7 @@
   });
 </script>
 
-<div class={["stage", { showsCode }]} bind:this={element}>
+<div class={["stage", { showsQRCode: showsCode && !isCodeForTyping }]} bind:this={element}>
   {#if rows.length > 0}
     <TwoPanels main={panel}>
       {#snippet side()}
@@ -66,7 +85,7 @@
 </div>
 
 {#snippet panel()}
-  <MainPanel headingLevel={2} {title} isTitleHidden={showsCode} {detail} {isStopped} {markPlace} markFilled={isDone ? 1 : (share ?? 0)} isTicked={isDone}>
+  <MainPanel headingLevel={2} {title} isTitleHidden={showsCode} {detail} {isStopped} {markPlace} markFilled={isDone ? 1 : (share ?? 0)} isTicked={isDone} markSlices={slices}>
     <div class={["content", { hasForm }]}>{@render children?.()}</div>
   </MainPanel>
 {/snippet}
@@ -98,6 +117,7 @@
   /* A long list scrolls behind the actions, so they stay in reach. */
   @media (width < 56rem) {
     .actions {
+      flex-wrap: wrap;
       position: sticky;
       inset-block-end: 0;
       margin-block-end: -0.75rem;
@@ -106,6 +126,11 @@
 
       & > :global(button) {
         flex: 1;
+      }
+
+      /* Three don't fit in one row. */
+      & > :global(button:first-child:nth-last-child(3)) {
+        flex-basis: 100%;
       }
     }
   }
@@ -135,7 +160,7 @@
     }
 
     /* Beside the QR code, under the button that copies the link. */
-    .showsCode {
+    .showsQRCode {
       .content {
         padding-block-end: 0;
       }

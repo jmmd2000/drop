@@ -1,23 +1,39 @@
 <script lang="ts">
+  import { formatBytes, type TransferStatus } from "@drop/protocol/client";
   import PanelMark from "./PanelMark.svelte";
 
   interface Props {
     sections: { address: string; name: string }[];
     /** What the server runs. */
     build: string;
+    /** Null until it has loaded. */
+    status: TransferStatus | null;
   }
 
-  const { sections, build }: Props = $props();
+  const { sections, build, status }: Props = $props();
+
+  const BYTES_IN_GB = 1_000_000_000;
+  const numberFormat = new Intl.NumberFormat();
+
+  const usedShare = $derived(status ? Math.min(1, status.bytesUsedToday / (status.limits.maxGBPerDay * BYTES_IN_GB)) : 0);
+
+  function describeToday({ isPaused, limits, bytesUsedToday }: TransferStatus): string {
+    const limit = `${numberFormat.format(limits.maxGBPerDay)} GB`;
+    if (isPaused) return "New transfers are paused";
+    // A transfer ends just before it would go over the limit, so the last few bytes are never used.
+    return usedShare > 0.999 ? `All of today's ${limit} is used` : `${formatBytes(bytesUsedToday)} of ${limit} used today`;
+  }
 </script>
 
-<div class="on-panel">
+<div class={["on-panel", { isPaused: status?.isPaused }]}>
   <h1>Settings</h1>
   <nav aria-label="Settings">
     {#each sections as { address, name } (address)}
       <a href={address} aria-current={address === location.pathname ? "page" : undefined}>{name}</a>
     {/each}
   </nav>
-  <span class="mark"><PanelMark filled={0} isTicked={false} /></span>
+  <span class="mark"><PanelMark filled={usedShare} isTicked={false} /></span>
+  <p class="today">{status ? describeToday(status) : ""}</p>
   <p class="build">{build}</p>
 </div>
 
@@ -33,6 +49,7 @@
     padding: var(--space-panel);
     border-radius: var(--radius-panel);
     background: var(--colour-panel);
+    transition: background-color 300ms;
 
     @media (width >= 56rem) {
       display: flex;
@@ -41,8 +58,28 @@
     }
   }
 
+  .isPaused {
+    --mark-empty: var(--colour-panel-stopped-mark);
+    --mark-filled: var(--colour-panel-stopped-mark-filled);
+    --colour-on-action: oklch(0.25 0.02 262);
+
+    background: var(--colour-panel-stopped);
+  }
+
+  .today {
+    grid-row: 2;
+    grid-column: 1;
+    min-block-size: 1lh;
+    font-weight: 500;
+    text-wrap: balance;
+
+    @media (width >= 56rem) and (height < 42rem) {
+      margin-block-start: auto;
+    }
+  }
+
   .mark {
-    grid-row: 1;
+    grid-row: 1 / span 2;
     grid-column: 2;
     block-size: 4rem;
     aspect-ratio: 16 / 18;
@@ -108,10 +145,6 @@
 
     @media (width >= 56rem) {
       display: block;
-    }
-
-    @media (width >= 56rem) and (height < 42rem) {
-      margin-block-start: auto;
     }
   }
 </style>

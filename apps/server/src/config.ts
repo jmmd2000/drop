@@ -6,7 +6,6 @@ const MAX_SECONDS = 24 * 86_400;
 const secondsSchema = z.coerce.number().positive().max(MAX_SECONDS);
 
 const MIB = 1024 ** 2;
-const GIB = 1024 ** 3;
 const bytesSchema = z.coerce.number().int().positive();
 
 /** Every setting, by its environment variable. `.env.example` lists the same ones. */
@@ -24,9 +23,6 @@ export const configSchema = z.object({
   /** 1 when a reverse proxy is in front, 0 when clients connect straight to this server. */
   TRUSTED_PROXIES: z.coerce.number().int().min(0).max(1).default(0),
 
-  /** Refuses new transfers, and leaves everything else working. */
-  RELAY_PAUSED: z.stringbool().default(false),
-
   /** How many connections can be open at once. */
   MAX_CONNECTIONS: z.coerce.number().int().positive().default(1000),
   MAX_CONNECTIONS_PER_ADDRESS: z.coerce.number().int().positive().default(8),
@@ -42,19 +38,9 @@ export const configSchema = z.object({
   /** How many transfers can run at once. */
   MAX_TRANSFERS: z.coerce.number().int().positive().default(16),
 
-  /** How fast one transfer can go, and all of them together. */
-  MAX_BYTES_PER_SECOND_PER_TRANSFER: bytesSchema.default(40 * MIB),
+  /** How fast all transfers can go together. */
   MAX_BYTES_PER_SECOND: bytesSchema.default(80 * MIB),
-  /** How much one transfer can move. This is 20 GiB of files, and room for what goes around them. */
-  MAX_BYTES_PER_TRANSFER: bytesSchema.default(21 * GIB),
-  /** How much one address, and everyone together, can move in a day. */
-  MAX_BYTES_PER_DAY_PER_ADDRESS: bytesSchema.default(50 * GIB),
-  MAX_BYTES_PER_DAY: bytesSchema.default(200 * GIB),
 
-  /** How long a code waits for someone to join. */
-  CODE_LIFETIME_SECONDS: secondsSchema.default(600),
-  /** How long someone who asks for files waits for them. It's longer, because it's someone else's time. */
-  REQUEST_LIFETIME_SECONDS: secondsSchema.default(3600),
   /** How long a client gets to say what it wants after it connects. */
   FIRST_MESSAGE_SECONDS: secondsSchema.default(10),
   /** How often the server checks that each client is still there. */

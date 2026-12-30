@@ -11,6 +11,7 @@ import type { Config } from "./config";
 import { reportError } from "./errorReporting";
 import { createHTTPApp } from "./http";
 import { DailyBudget } from "./limits/dailyBudget";
+import { TransferSettings } from "./limits/transferSettings";
 import { RelayHub } from "./relay/hub";
 import { openDatabase } from "./store/database";
 import { InviteStore } from "./store/inviteStore";
@@ -23,6 +24,7 @@ export interface RunningApp {
   port: number;
   hub: RelayHub;
   access: AccessControl;
+  transferSettings: TransferSettings;
   stop(): Promise<void>;
 }
 
@@ -43,21 +45,23 @@ function startCleanup(invites: Invites): NodeJS.Timeout {
 /** Starts the HTTP server and the relay, and resolves once it accepts connections. */
 export async function startApp(config: Config): Promise<RunningApp> {
   const database = openDatabase(config.DATABASE_PATH);
-  const dailyBudget = new DailyBudget(config.MAX_BYTES_PER_DAY_PER_ADDRESS, config.MAX_BYTES_PER_DAY, new UsageStore(database));
+  const dailyBudget = new DailyBudget(new UsageStore(database));
   const settings = new SettingsStore(database);
+  const transferSettings = new TransferSettings(settings);
   const signingKey = loadSigningKey(settings);
   const access = new AccessControl(await OwnerAccess.create(config.OWNER_PASSWORD, signingKey, settings), new Invites(new InviteStore(database), deriveKey(signingKey, "guest tokens")));
   const cleanupTimer = startCleanup(access.invites);
-  const hub = new RelayHub(config, dailyBudget, access);
+  const hub = new RelayHub(config, dailyBudget, access, transferSettings);
   // Encrypted data doesn't compress, so compression would only cost time.
   const webSocketServer = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false });
-  const server = serve({ fetch: createHTTPApp({ config, hub, database, access }).fetch, port: config.PORT, websocket: { server: webSocketServer } });
+  const server = serve({ fetch: createHTTPApp({ config, hub, database, access, transferSettings, dailyBudget }).fetch, port: config.PORT, websocket: { server: webSocketServer } });
   await once(server, "listening");
 
   return {
     port: (server.address() as AddressInfo).port,
     hub,
     access,
+    transferSettings,
     async stop() {
       clearInterval(cleanupTimer);
       hub.stop();

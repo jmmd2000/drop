@@ -5,7 +5,7 @@ import { InviteStore } from "../store/inviteStore";
 import { Invites } from "./invites";
 
 const ONE_DAY_MS = 86_400_000;
-const request = { label: "Sam", maxSends: 3, days: 7, maxGiBPerSend: 5 };
+const request = { label: "Sam", maxSends: 3, days: 7, maxGBPerSend: 5 };
 let invites: Invites;
 
 beforeEach(() => {
@@ -17,7 +17,7 @@ afterEach(() => vi.useRealTimers());
 
 test("an invite is found by its secret, and by no other", () => {
   const secret = invites.create(request);
-  expect(invites.findBySecret(secret)).toMatchObject({ label: "Sam", maxSends: 3, usedSends: 0, maxBytesPerSend: 5 * 1024 ** 3, expiresAt: Date.now() + 7 * ONE_DAY_MS });
+  expect(invites.findBySecret(secret)).toMatchObject({ label: "Sam", maxSends: 3, usedSends: 0, maxBytesPerSend: 5_000_000_000, expiresAt: Date.now() + 7 * ONE_DAY_MS });
   expect(invites.findBySecret(`${secret}x`)).toBeNull();
 });
 

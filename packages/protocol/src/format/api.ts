@@ -17,7 +17,7 @@ export const newInviteRequestSchema = z.object({
   label: z.string().trim().min(1).max(100),
   maxSends: z.number().int().min(1).max(100),
   days: z.number().int().min(1).max(90),
-  maxGiBPerSend: z.number().int().min(1).max(20),
+  maxGBPerSend: z.number().int().min(1).max(20),
 });
 export type NewInviteRequest = z.infer<typeof newInviteRequestSchema>;
 
@@ -46,7 +46,7 @@ export const openInviteRequestSchema = z.object({ secret: z.string().max(200) })
 
 /** Who the server takes this client for. */
 export const whoAmISchema = z.discriminatedUnion("role", [
-  z.object({ role: z.literal("owner") }),
+  z.object({ role: z.literal("owner"), isPaused: z.boolean() }),
   z.object({ role: z.literal("guest"), invite: z.object({ state: inviteStateSchema, sendsLeft: z.number(), maxBytesPerSend: z.number(), expiresAt: z.number() }) }),
   z.object({ role: z.literal("nobody") }),
 ]);

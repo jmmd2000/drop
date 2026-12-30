@@ -46,7 +46,7 @@ describe("signing in from a browser", () => {
     }
 
     const [cookie = ""] = setCookie.split(";");
-    await expect(whoAmI(cookie)).resolves.toEqual({ role: "owner" });
+    await expect(whoAmI(cookie)).resolves.toEqual({ role: "owner", isPaused: false });
     await expect(whoAmI("drop_owner=made.up")).resolves.toEqual({ role: "nobody" });
     await expect(whoAmI("")).resolves.toEqual({ role: "nobody" });
   });

@@ -19,8 +19,8 @@ interface Guest {
 }
 
 /** Makes an invite straight in the server, so a test can use values that the API doesn't allow. */
-function inviteGuest({ maxSends = 3, days = 7, maxGiBPerSend = 1 } = {}): Guest {
-  const secret = app.access.invites.create({ label: "Sam", maxSends, days, maxGiBPerSend });
+function inviteGuest({ maxSends = 3, days = 7, maxGBPerSend = 1 } = {}): Guest {
+  const secret = app.access.invites.create({ label: "Sam", maxSends, days, maxGBPerSend });
   const invite = app.access.invites.findBySecret(secret);
   if (!invite) throw new Error("The invite is missing");
   return { inviteID: invite.id, token: app.access.invites.createToken(invite) };
@@ -114,13 +114,13 @@ test("a guest has one transfer running at a time, and the next code works once i
 });
 
 test("a guest can't move more than the invite allows in one send", async () => {
-  const oneMebibyte = 1 / 1024;
-  const { sender, receiver } = await startTransfer(inviteGuest({ maxGiBPerSend: oneMebibyte }));
+  const oneMegabyte = 0.001;
+  const { sender, receiver } = await startTransfer(inviteGuest({ maxGBPerSend: oneMegabyte }));
   for (let sent = 0; sent < 17; sent++) {
     sender.socket.send(Buffer.alloc(64_000));
   }
   await expect.poll(() => sender.isClosed && receiver.isClosed).toBe(true);
-  expect(receiver.binaryMessages).toHaveLength(16);
+  expect(receiver.binaryMessages).toHaveLength(15);
   expect(sender.messages.at(-1)).toEqual({ type: "error", code: "transferTooBig" });
 });
 

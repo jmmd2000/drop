@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { TransferLimits } from "@drop/protocol/server";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { startTestApp, type TestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
@@ -8,8 +9,8 @@ import { TestClient } from "../testing/testClient";
 let app: TestApp;
 
 /** Starts behind a proxy, so each test client can have its own address. */
-async function start(settings: Record<string, string | undefined>): Promise<void> {
-  app = await startTestApp({ TRUSTED_PROXIES: "1", ...settings });
+async function start(settings: Record<string, string | undefined>, limits: Partial<TransferLimits> = {}): Promise<void> {
+  app = await startTestApp({ TRUSTED_PROXIES: "1", ...settings }, limits);
 }
 
 afterEach(() => app.stop());
@@ -75,7 +76,7 @@ describe("connections", () => {
     { limit: "from one address", settings: { MAX_CONNECTIONS_PER_ADDRESS: "2" }, addresses: ["1.1.1.1", "1.1.1.1", "1.1.1.1"] },
     { limit: "in all", settings: { MAX_CONNECTIONS: "2" }, addresses: ["1.1.1.1", "2.2.2.2", "3.3.3.3"] },
   ])("$limit are capped, and one that closes makes room", async ({ settings, addresses }) => {
-    await start(settings);
+    await start(settings, { maxGBPerDay: 0.00015 });
     const [firstAddress = "", secondAddress = "", thirdAddress = ""] = addresses;
     const first = await connectFrom(firstAddress);
     await connectFrom(secondAddress);
@@ -105,13 +106,16 @@ test("the health check still answers without a forwarded address", async () => {
 describe("a transfer", () => {
   const message = Buffer.alloc(50_000);
 
-  async function connectPair(settings: Record<string, string>): Promise<{ sender: TestClient; receiver: TestClient }> {
-    await start({ TRUSTED_PROXIES: "0", ...settings });
+  async function connectPair(settings: Record<string, string | undefined>, limits: Partial<TransferLimits> = {}): Promise<{ sender: TestClient; receiver: TestClient }> {
+    await start({ TRUSTED_PROXIES: "0", ...settings }, limits);
     return TestClient.connectPair(app);
   }
 
-  test.each(["MAX_BYTES_PER_SECOND_PER_TRANSFER", "MAX_BYTES_PER_SECOND"])("keeps to %s, and the server still holds only a little", async setting => {
-    const { sender, receiver } = await connectPair({ [setting]: "2000000" });
+  test.each([
+    { name: "its own speed", settings: {}, limits: { maxMBPerSecond: 2 } },
+    { name: "the speed for everyone", settings: { MAX_BYTES_PER_SECOND: "2000000" }, limits: {} },
+  ])("keeps to $name, and the server still holds only a little", async ({ settings, limits }) => {
+    const { sender, receiver } = await connectPair(settings, limits);
     const startedAt = performance.now();
     let mostWaitingBytes = 0;
     for (let index = 0; index < 60; index++) {
@@ -132,7 +136,7 @@ describe("a transfer", () => {
   });
 
   test("over its byte limit ends for both sides, and never passes on more than the limit", async () => {
-    const { sender, receiver } = await connectPair({ MAX_BYTES_PER_TRANSFER: "120000" });
+    const { sender, receiver } = await connectPair({}, { maxGBPerTransfer: 0.00012 });
     for (let index = 0; index < 3; index++) {
       sender.socket.send(message);
     }
@@ -153,15 +157,15 @@ describe("the daily limit", () => {
   afterEach(() => rm(folder, { recursive: true }));
 
   test("survives a restart, even for a transfer that was still running", async () => {
-    const settings = { TRUSTED_PROXIES: "0", MAX_BYTES_PER_DAY: "150000", DATABASE_PATH: path.join(folder, "drop.sqlite") };
-    await start(settings);
+    const settings = { TRUSTED_PROXIES: "0", DATABASE_PATH: path.join(folder, "drop.sqlite") };
+    await start(settings, { maxGBPerDay: 0.00015 });
     const { sender, receiver } = await TestClient.connectPair(app);
     sender.socket.send(Buffer.alloc(50_000));
     sender.socket.send(Buffer.alloc(50_000));
     await expect.poll(() => receiver.binaryMessages.length).toBe(2);
     await app.stop();
 
-    await start(settings);
+    await start(settings, { maxGBPerDay: 0.00015 });
     const next = await TestClient.connectPair(app);
     next.sender.socket.send(Buffer.alloc(50_000));
     next.sender.socket.send(Buffer.alloc(1));
@@ -172,7 +176,7 @@ describe("the daily limit", () => {
   });
 
   test("refuses a new code once it's used up", async () => {
-    await start({ TRUSTED_PROXIES: "0", MAX_BYTES_PER_DAY_PER_ADDRESS: "10" });
+    await start({ TRUSTED_PROXIES: "0" }, { maxGBPerDayPerAddress: 0.00000001 });
     const { sender, receiver } = await TestClient.connectPair(app);
     sender.socket.send(Buffer.alloc(10));
     await expect.poll(() => receiver.binaryMessages.length).toBe(1);

@@ -44,7 +44,7 @@ test("a guest opens an invite, sends, and sees how many sends are left", async (
   const link = await createInvite(ownerPage, { name, sends: 1 });
   const [guestPage] = (await openBrowser()).pages() as [Page];
   await guestPage.goto(link);
-  await expect(guestPage.getByText("1 send left, up to 5.4 GB each")).toBeVisible();
+  await expect(guestPage.getByText("1 send left, up to 5.0 GB each")).toBeVisible();
   expect(guestPage.url()).toBe(`${SITE_URL}/`);
   await expect(guestPage.getByRole("link", { name: "Settings" })).toHaveCount(0);
 
@@ -92,4 +92,20 @@ test("a stranger can't see the settings", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByText("to change the settings.")).toBeVisible();
   await expect(page.getByLabel("Name")).toHaveCount(0);
+});
+
+test("limits that can't be used are not saved, and the page says why", async ({ ownerPage }) => {
+  await ownerPage.goto("/settings/transfers");
+  let saveCount = 0;
+  ownerPage.on("request", request => {
+    if (request.method() === "PUT") saveCount += 1;
+  });
+  await ownerPage.getByLabel("Size limit per transfer").fill("5000");
+  await ownerPage.getByLabel("Speed limit per transfer").fill("");
+  await ownerPage.getByLabel("Daily limit per IP address").fill("300");
+  await ownerPage.getByRole("button", { name: "Save" }).click();
+  await expect(ownerPage.getByLabel("Size limit per transfer")).toHaveAccessibleDescription(/1,000/);
+  await expect(ownerPage.getByLabel("Speed limit per transfer")).toHaveAccessibleDescription(/83/);
+  await expect(ownerPage.getByLabel("Daily limit per IP address")).toHaveAccessibleDescription(/daily limit for everyone/);
+  expect(saveCount).toBe(0);
 });

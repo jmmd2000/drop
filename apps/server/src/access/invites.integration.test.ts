@@ -4,7 +4,7 @@ import { startTestApp, type TestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
 
 const PUBLIC_ORIGIN = "https://drop.example.com";
-const newInvite: NewInviteRequest = { label: "Sam", maxSends: 3, days: 7, maxGiBPerSend: 5 };
+const newInvite: NewInviteRequest = { label: "Sam", maxSends: 3, days: 7, maxGBPerSend: 5 };
 let app: TestApp;
 
 async function start(settings: Record<string, string> = {}): Promise<void> {
@@ -48,7 +48,7 @@ test("a guest who opens an invite is signed in for its life, and can start a tra
 
   const [cookie = ""] = setCookie.split(";");
   const whoAmI = await (await callAPI("GET", "/me", { headers: { cookie } })).json();
-  expect(whoAmI).toMatchObject({ role: "guest", invite: { state: "active", sendsLeft: 3, maxBytesPerSend: 5 * 1024 ** 3 } });
+  expect(whoAmI).toMatchObject({ role: "guest", invite: { state: "active", sendsLeft: 3, maxBytesPerSend: 5_000_000_000 } });
 
   const client = await TestClient.connect(app, { headers: { cookie } });
   client.sendJSON({ type: "claim", version: PROTOCOL_VERSION });
@@ -69,10 +69,10 @@ describe("the owner", () => {
     const setCookie = (await openInvite(await makeInvite())).headers.get("set-cookie") ?? "";
     const [guestCookie = ""] = setCookie.split(";");
     const response = await callAPI("GET", "/me", { headers: { cookie: `${guestCookie}; drop_owner=${app.ownerToken}` } });
-    expect(await response.json()).toEqual({ role: "owner" });
+    expect(await response.json()).toEqual({ role: "owner", isPaused: false });
   });
 
-  test.each([{ maxSends: 0 }, { maxSends: 101 }, { days: 91 }, { maxGiBPerSend: 21 }, { label: "  " }])("can't make an invite outside the limits: %j", async change => {
+  test.each([{ maxSends: 0 }, { maxSends: 101 }, { days: 91 }, { maxGBPerSend: 21 }, { label: "  " }])("can't make an invite outside the limits: %j", async change => {
     await start();
     const response = await callAPI("POST", "/invites", { body: { ...newInvite, ...change }, headers: asOwner() });
     expect(response.status).toBe(400);

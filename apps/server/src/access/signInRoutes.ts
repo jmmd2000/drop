@@ -4,27 +4,30 @@ import { deleteCookie, setCookie } from "hono/cookie";
 import type { Config } from "../config";
 import { errorResponse, requireClientAddress, type HTTPEnvironment } from "../httpEnvironment";
 import { ONE_MINUTE_MS, RateLimiter } from "../limits/rateLimiter";
+import type { TransferSettings } from "../limits/transferSettings";
 import { logEvent } from "../logger";
 import type { RelayHub } from "../relay/hub";
 import type { AccessControl, Identity } from "./accessControl";
 import { stateOf } from "./invites";
 import { createCookieOptions, GUEST_COOKIE, OWNER_COOKIE, readSignInTokens, requireOwner } from "./signInTokens";
 
+const GB = 1_000_000_000;
 const WRONG_PASSWORDS_ALLOWED = 5;
 const LOCKOUT_MS = 15 * ONE_MINUTE_MS;
 const ONE_DAY_SECONDS = 86_400;
 const BROWSER_SIGN_IN_SECONDS = 30 * ONE_DAY_SECONDS;
 const COMMAND_LINE_SIGN_IN_SECONDS = 365 * ONE_DAY_SECONDS;
 
-function describeIdentity(identity: Identity | null): WhoAmI {
+function describeIdentity(identity: Identity | null, settings: TransferSettings): WhoAmI {
   if (!identity) return { role: "nobody" };
-  if (identity.kind === "owner") return { role: "owner" };
+  if (identity.kind === "owner") return { role: "owner", isPaused: settings.isPaused };
   const { invite } = identity;
-  return { role: "guest", invite: { state: stateOf(invite), sendsLeft: invite.maxSends - invite.usedSends, maxBytesPerSend: invite.maxBytesPerSend, expiresAt: invite.expiresAt } };
+  const maxBytesPerSend = Math.min(invite.maxBytesPerSend, settings.limits.maxGBPerTransfer * GB);
+  return { role: "guest", invite: { state: stateOf(invite), sendsLeft: invite.maxSends - invite.usedSends, maxBytesPerSend, expiresAt: invite.expiresAt } };
 }
 
 /** Signing in as the owner, and signing out. */
-export function createSignInRoutes(config: Config, access: AccessControl, hub: RelayHub): Hono<HTTPEnvironment> {
+export function createSignInRoutes(config: Config, access: AccessControl, hub: RelayHub, settings: TransferSettings): Hono<HTTPEnvironment> {
   const routes = new Hono<HTTPEnvironment>();
   const signInLimiter = new RateLimiter(WRONG_PASSWORDS_ALLOWED, LOCKOUT_MS);
   const cookieOptions = createCookieOptions(config);
@@ -66,7 +69,7 @@ export function createSignInRoutes(config: Config, access: AccessControl, hub: R
     return context.body(null, 204);
   });
 
-  routes.get("/me", context => context.json(describeIdentity(access.identify(readSignInTokens(context)))));
+  routes.get("/me", context => context.json(describeIdentity(access.identify(readSignInTokens(context)), settings)));
 
   return routes;
 }

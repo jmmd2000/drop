@@ -4,7 +4,7 @@ import type { Invite, InviteStore } from "../store/inviteStore";
 import { createToken, readToken } from "./tokens";
 
 const ONE_DAY_MS = 86_400_000;
-const GIB = 1024 ** 3;
+const GB = 1_000_000_000;
 const KEEP_ENDED_FOR_MS = 30 * ONE_DAY_MS;
 
 /** A plain fast hash is enough, because nobody can guess 32 random bytes. */
@@ -53,7 +53,7 @@ export class Invites {
       label: request.label,
       secretHash: hashSecret(secret),
       maxSends: request.maxSends,
-      maxBytesPerSend: request.maxGiBPerSend * GIB,
+      maxBytesPerSend: request.maxGBPerSend * GB,
       createdAt,
       expiresAt: createdAt + request.days * ONE_DAY_MS,
     });

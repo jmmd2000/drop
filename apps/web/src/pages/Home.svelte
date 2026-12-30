@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatBytes, type InviteState, type WhoAmI } from "@drop/protocol/client";
-  import { getWhoAmI } from "../lib/api";
+  import { getWhoAmI, setTransfersPaused } from "../lib/api";
+  import Button from "../lib/components/Button.svelte";
   import Card from "../lib/components/Card.svelte";
   import MainPanel from "../lib/components/MainPanel.svelte";
   import PageLayout from "../lib/components/PageLayout.svelte";
@@ -40,6 +41,15 @@
     return undefined;
   });
 
+  const isPaused = $derived(whoAmI?.role === "owner" && whoAmI.isPaused);
+  let hasResumeFailed = $state(false);
+
+  async function resume(): Promise<void> {
+    const result = await setTransfersPaused(false);
+    hasResumeFailed = !result.ok;
+    if (result.ok) await refresh();
+  }
+
   async function refresh(): Promise<void> {
     whoAmI = await getWhoAmI();
   }
@@ -53,7 +63,7 @@
     <!-- Browsers only allow encryption on a secure address. -->
     <MainPanel headingLevel={2} title="Drop needs a secure address" detail="Open it with https." isStopped />
   {:else}
-    <div class={{ isTwoColumns: whoAmI?.role === "owner" && !send && !receive && !requestCode }}>
+    <div class={{ isTwoColumns: whoAmI?.role === "owner" && !isPaused && !send && !receive && !requestCode }}>
       {#if requestCode}
         <div><SendPanel bind:transfer={send} {requestCode} onrequestend={() => (requestCode = null)} /></div>
       {:else if whoAmI?.role === "guest"}
@@ -67,6 +77,12 @@
             onend={refresh}
           />
         </div>
+      {:else if isPaused && !send}
+        <div hidden={receive !== null}>
+          <MainPanel headingLevel={2} title="New transfers are paused" detail={hasResumeFailed ? "They can't be resumed right now. Try again." : undefined} isStopped>
+            <span class="resume"><Button onclick={resume}>Resume</Button></span>
+          </MainPanel>
+        </div>
       {:else if whoAmI?.role === "owner"}
         <div hidden={receive !== null}>
           <SendPanel bind:transfer={send} detail={canDrop ? "Drop files or a folder anywhere on the page" : undefined} ignoresDrops={receive !== null} />
@@ -78,7 +94,7 @@
           bind:transfer={receive}
           isSending={send !== null || requestCode !== null}
           isMain={whoAmI?.role === "nobody"}
-          canAsk={whoAmI?.role === "owner"}
+          canAsk={whoAmI?.role === "owner" && !isPaused}
           onrequestcode={code => (requestCode = code)}
         />
       </div>
@@ -124,6 +140,10 @@
     @media (width >= 70rem) {
       grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
     }
+  }
+
+  .resume {
+    margin-block-start: auto;
   }
 
   p {

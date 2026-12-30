@@ -1,6 +1,6 @@
 import type { ServerErrorCode, ServerMessage } from "@drop/protocol/server";
 import type { InviteProblem } from "../access/invites";
-import type { DailyBudget } from "../limits/dailyBudget";
+import type { DailyBudget, DailyLimits } from "../limits/dailyBudget";
 import type { SpeedLimit } from "../limits/speedLimit";
 import type { Invite } from "../store/inviteStore";
 import { closeClient, type Client } from "./client";
@@ -26,8 +26,9 @@ export interface SessionLimits {
   maxBytes: number;
   /** The speed limits it has to keep to, its own and any that it shares. */
   speedLimits: SpeedLimit[];
-  /** What everyone can move in a day. */
+  /** What everyone has moved today, and how much they can. */
   dailyBudget: DailyBudget;
+  dailyLimits: DailyLimits;
   /** The invite that the first client uses, if it's a guest. */
   invite: Invite | null;
 }
@@ -45,6 +46,7 @@ export class RelaySession {
   readonly inviteID: string | null;
   private readonly maxBytes: number;
   private readonly dailyBudget: DailyBudget;
+  private readonly dailyLimits: DailyLimits;
   private readonly onLimit: (session: RelaySession, code: ServerErrorCode) => void;
   private forwardedBytes = 0;
 
@@ -62,6 +64,7 @@ export class RelaySession {
     if (inviteEndsInMs < limits.maxMs) this.inviteTimer = setTimeout(() => onLimit(this, "inviteExpired"), inviteEndsInMs);
     this.maxBytes = limits.maxBytes;
     this.dailyBudget = limits.dailyBudget;
+    this.dailyLimits = limits.dailyLimits;
     this.onLimit = onLimit;
   }
 
@@ -76,7 +79,7 @@ export class RelaySession {
       this.onLimit(this, "transferTooBig");
       return;
     }
-    if (!this.dailyBudget.spend(from.limitKey, message.length)) {
+    if (!this.dailyBudget.spend(from.limitKey, message.length, this.dailyLimits)) {
       this.onLimit(this, "dailyLimitReached");
       return;
     }

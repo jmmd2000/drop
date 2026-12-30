@@ -3,6 +3,7 @@ import type { AccessControl, Identity } from "../access/accessControl";
 import { problemWith } from "../access/invites";
 import type { Config } from "../config";
 import type { DailyBudget } from "../limits/dailyBudget";
+import { dailyLimitsOf, type TransferSettings } from "../limits/transferSettings";
 import { ONE_MINUTE_MS, RateLimiter } from "../limits/rateLimiter";
 import type { Invite } from "../store/inviteStore";
 import type { Client } from "./client";
@@ -22,16 +23,18 @@ export class Admission {
   private readonly waitingRooms: WaitingRooms;
   private readonly access: AccessControl;
   private readonly dailyBudget: DailyBudget;
+  private readonly settings: TransferSettings;
   private readonly claimLimiter: RateLimiter;
   private readonly joinLimiter: RateLimiter;
   private readonly totalJoinLimiter: RateLimiter;
   private isStopping = false;
 
-  constructor(config: Config, waitingRooms: WaitingRooms, dailyBudget: DailyBudget, access: AccessControl) {
+  constructor(config: Config, waitingRooms: WaitingRooms, dailyBudget: DailyBudget, access: AccessControl, settings: TransferSettings) {
     this.config = config;
     this.access = access;
     this.waitingRooms = waitingRooms;
     this.dailyBudget = dailyBudget;
+    this.settings = settings;
     this.claimLimiter = new RateLimiter(config.CLAIMS_PER_MINUTE_PER_ADDRESS, ONE_MINUTE_MS);
     this.joinLimiter = new RateLimiter(config.JOINS_PER_MINUTE_PER_ADDRESS, ONE_MINUTE_MS);
     this.totalJoinLimiter = new RateLimiter(config.JOINS_PER_MINUTE, ONE_MINUTE_MS);
@@ -52,7 +55,7 @@ export class Admission {
     if (role === "receiver" && identity.kind !== "owner") return { ok: false, code: "ownerOnly" };
     const problem = identity.kind === "guest" ? this.checkGuest(identity.invite) : null;
     if (problem) return { ok: false, code: problem };
-    if (!this.dailyBudget.hasRoom(client.limitKey)) return { ok: false, code: "dailyLimitReached" };
+    if (!this.dailyBudget.hasRoom(client.limitKey, dailyLimitsOf(this.settings.limits))) return { ok: false, code: "dailyLimitReached" };
     return { ok: true, identity };
   }
 
@@ -79,6 +82,6 @@ export class Admission {
 
   private get closedReason(): ServerErrorCode | null {
     if (this.isStopping) return "serverStopping";
-    return this.config.RELAY_PAUSED ? "paused" : null;
+    return this.settings.isPaused ? "paused" : null;
   }
 }

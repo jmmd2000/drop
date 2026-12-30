@@ -22,7 +22,7 @@ A client sends one message, within 10 seconds of connecting:
 | `claim` | `version`, `token`, `role`      | Asks for a room number to share             |
 | `join`  | `version`, `roomNumber`, `role` | Joins the client waiting on the room number |
 
-The `role` is what the client will do with the files: `sender` or `receiver`. It can be left out, and then a claim is from the sender and a join is from the receiver. A claim from a `receiver` asks for files. Only the owner can make one, and it lasts an hour. The two sides must have different roles. The server refuses a join with the same role as `sameRole` and leaves the room as it was, so a client can find out which kind of code it has by trying to join.
+The `role` is what the client will do with the files: `sender` or `receiver`. It can be left out, and then a claim is from the sender and a join is from the receiver. A claim from a `receiver` asks for files. Only the owner can make one, and it lasts an hour, unless the owner changes that. The two sides must have different roles. The server refuses a join with the same role as `sameRole` and leaves the room as it was, so a client can find out which kind of code it has by trying to join.
 
 Only a claim needs a sign-in, because no transfer starts without one. The command line puts its token in the `claim` message. A browser leaves `token` out, and the server uses the cookie from the request that opened the socket. It checks the cookie when the claim arrives, so a socket that was opened earlier can't outlive the sign-in.
 
@@ -35,28 +35,28 @@ The server answers with these:
 | `peerLeft` |                             | The other side has gone                                             |
 | `error`    | `code`                      | The server ended the connection, and why                            |
 
-| Error code          | Meaning                                                                        |
-| ------------------- | ------------------------------------------------------------------------------ |
-| `protocolError`     | A message the server doesn't accept, or none in time                           |
-| `upgradeRequired`   | The client's `version` is not the server's, which is 1                         |
-| `signInRequired`    | Only someone who is signed in can start a transfer                             |
-| `signedOut`         | The owner ended every sign-in, and this connection used one of them            |
-| `ownerOnly`         | Only the owner can claim as the receiver                                       |
-| `inviteUsedUp`      | The guest has no sends left                                                    |
-| `inviteExpired`     | The guest's invite has run out                                                 |
-| `inviteRevoked`     | The owner has ended the guest's invite                                         |
-| `inviteInUse`       | The guest already has a code that is waiting                                   |
-| `notFound`          | Nobody is waiting on that room number                                          |
-| `sameRole`          | Both sides want to send, or both want to receive                               |
-| `expired`           | Nobody joined within 10 minutes, or an hour when the claim asked for files     |
-| `busy`              | Every room number or every transfer slot is taken                              |
-| `rateLimited`       | Too many connections, claims or joins, from this address or from everyone      |
-| `transferIdle`      | Nothing moved between the two sides for 15 minutes                             |
-| `transferTooLong`   | The transfer took more than 12 hours                                           |
-| `transferTooBig`    | The transfer moved more bytes than the server allows                           |
-| `dailyLimitReached` | This address, or everyone together, has used up what the server moves in a day |
-| `paused`            | The host has stopped new transfers for now                                     |
-| `serverStopping`    | The server is stopping. Running transfers get 25 seconds to finish             |
+| Error code          | Meaning                                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `protocolError`     | A message the server doesn't accept, or none in time                                                        |
+| `upgradeRequired`   | The client's `version` is not the server's, which is 1                                                      |
+| `signInRequired`    | Only someone who is signed in can start a transfer                                                          |
+| `signedOut`         | The owner ended every sign-in, and this connection used one of them                                         |
+| `ownerOnly`         | Only the owner can claim as the receiver                                                                    |
+| `inviteUsedUp`      | The guest has no sends left                                                                                 |
+| `inviteExpired`     | The guest's invite has run out                                                                              |
+| `inviteRevoked`     | The owner has ended the guest's invite                                                                      |
+| `inviteInUse`       | The guest already has a code that is waiting                                                                |
+| `notFound`          | Nobody is waiting on that room number                                                                       |
+| `sameRole`          | Both sides want to send, or both want to receive                                                            |
+| `expired`           | Nobody joined in time: 10 minutes, or an hour when the claim asked for files, unless the owner changes that |
+| `busy`              | Every room number or every transfer slot is taken                                                           |
+| `rateLimited`       | Too many connections, claims or joins, from this address or from everyone                                   |
+| `transferIdle`      | Nothing moved between the two sides for 15 minutes                                                          |
+| `transferTooLong`   | The transfer took more than 12 hours                                                                        |
+| `transferTooBig`    | The transfer moved more bytes than the server allows                                                        |
+| `dailyLimitReached` | This address, or everyone together, has used up what the server moves in a day                              |
+| `paused`            | The host has stopped new transfers for now                                                                  |
+| `serverStopping`    | The server is stopping. Running transfers get 25 seconds to finish                                          |
 
 The server sends a WebSocket ping every 25 seconds, and drops a client that has sent nothing at all since the last one. It ends a transfer when nothing has moved for 15 minutes, and after 12 hours in any case.
 

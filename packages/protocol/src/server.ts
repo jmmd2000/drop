@@ -2,6 +2,7 @@
 export { newInviteRequestSchema, openInviteRequestSchema, signInRequestSchema, type APIErrorCode, type InviteState, type InviteSummary, type NewInviteRequest, type WhoAmI } from "./format/api";
 export { HIGHEST_ROOM, makeRoomNumber } from "./format/code";
 export { MAX_FRAME_BYTES } from "./format/frames";
+export { DEFAULT_LIMITS, pauseRequestSchema, transferLimitsSchema, type TransferLimits, type TransferStatus } from "./format/limits";
 export {
   clientMessageSchema,
   clientVersionSchema,

@@ -6,7 +6,9 @@ import type { Config } from "../config";
 import { reportError } from "../errorReporting";
 import { ConnectionLimiter } from "../limits/connectionLimiter";
 import type { DailyBudget } from "../limits/dailyBudget";
+import { ONE_MINUTE_MS } from "../limits/rateLimiter";
 import { SpeedLimit } from "../limits/speedLimit";
+import { dailyLimitsOf, type TransferSettings } from "../limits/transferSettings";
 import { logEvent } from "../logger";
 import type { Invite } from "../store/inviteStore";
 import { Admission } from "./admission";
@@ -15,8 +17,10 @@ import { Heartbeat } from "./heartbeat";
 import { RelaySession, type SessionEnd, type SessionLimits } from "./session";
 import { WaitingRooms } from "./waitingRooms";
 
-/** What goes around the files adds less than 1%, and a guest who may send 5 GiB must be able to send a file of exactly 5 GiB. */
+/** What goes around the files adds less than 1%, and someone who may send 5 GB must be able to send a file of exactly 5 GB. */
 const ENCRYPTED_SIZE_FACTOR = 1.01;
+const MB = 1_000_000;
+const GB = 1_000_000_000;
 
 type MessageOf<Type extends ClientMessage["type"]> = Extract<ClientMessage, { type: Type }>;
 type ReadResult = { ok: true; message: ClientMessage } | { ok: false; code: ServerErrorCode };
@@ -62,13 +66,15 @@ export class RelayHub {
   private readonly connectionLimiter: ConnectionLimiter;
   private readonly totalSpeedLimit: SpeedLimit;
   private readonly dailyBudget: DailyBudget;
+  private readonly settings: TransferSettings;
 
-  constructor(config: Config, dailyBudget: DailyBudget, access: AccessControl) {
+  constructor(config: Config, dailyBudget: DailyBudget, access: AccessControl, settings: TransferSettings) {
     this.config = config;
     this.access = access;
     this.dailyBudget = dailyBudget;
+    this.settings = settings;
     this.waitingRooms = new WaitingRooms(config.MAX_WAITING_CODES, room => this.refuse(room.owner, "expired"));
-    this.admission = new Admission(config, this.waitingRooms, dailyBudget, access);
+    this.admission = new Admission(config, this.waitingRooms, dailyBudget, access, settings);
     this.connectionLimiter = new ConnectionLimiter(config.MAX_CONNECTIONS, config.MAX_CONNECTIONS_PER_ADDRESS);
     this.totalSpeedLimit = new SpeedLimit(config.MAX_BYTES_PER_SECOND);
     this.heartbeatTimer = setInterval(() => this.dropSilentClients(), config.HEARTBEAT_SECONDS * 1000);
@@ -213,7 +219,8 @@ export class RelayHub {
       this.refuse(client, result.code);
       return;
     }
-    const lifetimeMs = (role === "sender" ? this.config.CODE_LIFETIME_SECONDS : this.config.REQUEST_LIFETIME_SECONDS) * 1000;
+    const { sendCodeMinutes, receiveCodeMinutes } = this.settings.limits;
+    const lifetimeMs = (role === "sender" ? sendCodeMinutes : receiveCodeMinutes) * ONE_MINUTE_MS;
     const room = this.waitingRooms.open(client, result.identity, role, lifetimeMs);
     if (!room) {
       this.refuse(client, "busy");
@@ -263,13 +270,16 @@ export class RelayHub {
     return false;
   }
 
+  /** The limits as they are now. A transfer keeps them until it ends. */
   private createSessionLimits(invite: Invite | null): SessionLimits {
+    const { limits } = this.settings;
     return {
       idleMs: this.config.TRANSFER_IDLE_SECONDS * 1000,
       maxMs: this.config.TRANSFER_MAX_SECONDS * 1000,
-      maxBytes: Math.min(this.config.MAX_BYTES_PER_TRANSFER, invite ? invite.maxBytesPerSend * ENCRYPTED_SIZE_FACTOR : Infinity),
-      speedLimits: [new SpeedLimit(this.config.MAX_BYTES_PER_SECOND_PER_TRANSFER), this.totalSpeedLimit],
+      maxBytes: Math.min(limits.maxGBPerTransfer * GB, invite?.maxBytesPerSend ?? Infinity) * ENCRYPTED_SIZE_FACTOR,
+      speedLimits: [new SpeedLimit(limits.maxMBPerSecond * MB), this.totalSpeedLimit],
       dailyBudget: this.dailyBudget,
+      dailyLimits: dailyLimitsOf(limits),
       invite,
     };
   }

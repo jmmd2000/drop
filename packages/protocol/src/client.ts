@@ -19,6 +19,7 @@ export { checkFolderCanBeSent, createFolderSource, MAX_FOLDER_FILES, zipSize, ty
 export { parseCode, type ParsedCode } from "./format/code";
 export { DropError, type DropErrorCode } from "./format/errors";
 export { CHUNK_BYTES } from "./format/frames";
+export { DEFAULT_LIMITS, LIMIT_RANGES, transferStatusSchema, type TransferLimits, type TransferStatus } from "./format/limits";
 export { MAX_FILE_NAME_BYTES, type CancelReason, type OfferedFile } from "./format/peerMessages";
 export { formatBytes, formatDuration } from "./format/text";
 export { totalSize, type FileSink, type FileSource, type RetryReason, type SinkFactory, type TransferEvent } from "./session/files";

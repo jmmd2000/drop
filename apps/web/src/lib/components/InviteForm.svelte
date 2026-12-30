@@ -14,12 +14,12 @@
   let label = $state("");
   let maxSends = $state(3);
   let days = $state(7);
-  let maxGiBPerSend = $state(5);
+  let maxGBPerSend = $state(5);
   let hasFailed = $state(false);
 
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    const result = await createInvite({ label, maxSends, days, maxGiBPerSend });
+    const result = await createInvite({ label, maxSends, days, maxGBPerSend });
     hasFailed = !result.ok;
     if (result.ok) {
       label = "";
@@ -33,7 +33,7 @@
     <TextField label="Name" bind:value={label} required maxlength={100} autocomplete="off" isSmall />
     <NumberField label="Sends" bind:value={maxSends} min={1} max={100} />
     <NumberField label="Time" bind:value={days} min={1} max={90} unit="days" />
-    <NumberField label="Size" bind:value={maxGiBPerSend} min={1} max={20} unit="GiB" />
+    <NumberField label="Size" bind:value={maxGBPerSend} min={1} max={20} unit="GB" />
     <Button type="submit">Create</Button>
   </div>
   {#if hasFailed}

@@ -3,12 +3,15 @@ import {
   buildSchema,
   createdInviteSchema,
   inviteListSchema,
+  transferStatusSchema,
   whoAmISchema,
   type APIErrorCode,
   type Build,
   type InviteSummary,
   type NewInviteRequest,
   type SignInRequest,
+  type TransferLimits,
+  type TransferStatus,
   type WhoAmI,
 } from "@drop/protocol/client";
 
@@ -59,6 +62,19 @@ export function signOutEverywhere(): Promise<APIResult<void>> {
 /** What the server runs. */
 export function getBuild(): Promise<APIResult<Build>> {
   return callAPI("GET", "/health", buildSchema);
+}
+
+/** Whether transfers are paused, their limits, and how much has moved today. */
+export function getTransferStatus(): Promise<APIResult<TransferStatus>> {
+  return callAPI("GET", "/transfers/status", transferStatusSchema);
+}
+
+export function setTransfersPaused(isPaused: boolean): Promise<APIResult<TransferStatus>> {
+  return callAPI("PUT", "/transfers/paused", transferStatusSchema, { isPaused });
+}
+
+export function setTransferLimits(limits: TransferLimits): Promise<APIResult<TransferStatus>> {
+  return callAPI("PUT", "/transfers/limits", transferStatusSchema, limits);
 }
 
 /** Signs this browser in as the guest of an invite. The secret comes from the invite's link. */

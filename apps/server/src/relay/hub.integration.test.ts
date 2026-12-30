@@ -1,12 +1,12 @@
-import { PROTOCOL_VERSION } from "@drop/protocol/server";
+import { PROTOCOL_VERSION, type TransferLimits } from "@drop/protocol/server";
 import { afterEach, describe, expect, test } from "vitest";
 import { startTestApp, type TestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
 
 let app: TestApp;
 
-async function start(settings: Record<string, string> = {}): Promise<void> {
-  app = await startTestApp(settings);
+async function start(settings: Record<string, string> = {}, limits: Partial<TransferLimits> = {}): Promise<void> {
+  app = await startTestApp(settings, limits);
 }
 
 afterEach(() => app.stop());
@@ -18,7 +18,7 @@ async function expectRefused(client: TestClient, code: string): Promise<void> {
 
 describe("pairing", () => {
   test("pairs a claim with the client that joins its room, and says how long the room lasts", async () => {
-    await start({ CODE_LIFETIME_SECONDS: "60" });
+    await start({}, { sendCodeMinutes: 1 });
     const sender = await TestClient.connect(app);
     const receiver = await TestClient.connect(app);
     const roomNumber = await sender.claim();
@@ -72,7 +72,7 @@ describe("pairing", () => {
 
 describe("asking for files", () => {
   test("pairs a request with someone who sends, who needs no sign-in, and gives it its own time limit", async () => {
-    await start({ REQUEST_LIFETIME_SECONDS: "120" });
+    await start({}, { receiveCodeMinutes: 2 });
     const asker = await TestClient.connect(app);
     const roomNumber = await asker.claim("receiver");
     expect(asker.messages).toEqual([{ type: "claimed", roomNumber, expiresInMs: 120_000 }]);
@@ -136,7 +136,7 @@ describe("limits", () => {
   });
 
   test("ends a code that nobody joins in time", async () => {
-    await start({ CODE_LIFETIME_SECONDS: "0.1" });
+    await start({}, { sendCodeMinutes: 0.002 });
     const sender = await TestClient.connect(app);
     await sender.claim();
     await expectRefused(sender, "expired");

@@ -41,7 +41,8 @@ describe("stopping", () => {
 });
 
 test("a paused relay refuses new transfers, and the rest still works", async () => {
-  app = await startTestApp({ RELAY_PAUSED: "true" });
+  app = await startTestApp();
+  app.transferSettings.setPaused(true);
   const sender = await TestClient.connect(app);
   sender.sendClaim();
   await expectRefused(sender, "paused");

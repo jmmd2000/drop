@@ -20,6 +20,14 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
 ]);
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
+/** How a transfer ended, as the client that made the code saw it. */
+export const transferOutcomeSchema = z.enum(["finished", "cancelled", "declined", "connectionLost", "wrongCode", "failed"]);
+export type TransferOutcome = z.infer<typeof transferOutcomeSchema>;
+
+/** The last message from the client that made the code. The server can't read what the two sides say, so it can't tell how a transfer ended. */
+export const reportSchema = z.object({ type: z.literal("report"), outcome: transferOutcomeSchema });
+export type Report = z.infer<typeof reportSchema>;
+
 export const serverErrorCodeSchema = z.enum([
   /** The client sent something the server doesn't accept, or nothing in time. */
   "protocolError",

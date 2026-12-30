@@ -24,4 +24,10 @@ export const MIGRATIONS: string[] = [
     expires_at INTEGER NOT NULL,
     revoked_at INTEGER
   ) STRICT`,
+  `CREATE TABLE daily_totals (
+    day TEXT NOT NULL,
+    name TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    PRIMARY KEY (day, name)
+  ) STRICT`,
 ];

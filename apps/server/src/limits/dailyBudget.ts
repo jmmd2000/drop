@@ -1,9 +1,6 @@
 import { reportError } from "../errorReporting";
+import { dayOf } from "../stats/day";
 import type { UsageStore } from "../store/usageStore";
-
-function dayOf(time: number): string {
-  return new Date(time).toISOString().slice(0, 10);
-}
 
 export interface DailyLimits {
   bytesPerKey: number;

@@ -28,12 +28,12 @@ Only a claim needs a sign-in, because no transfer starts without one. The comman
 
 The server answers with these:
 
-| Message    | Fields                      | Meaning                                                             |
-| ---------- | --------------------------- | ------------------------------------------------------------------- |
-| `claimed`  | `roomNumber`, `expiresInMs` | The room number is yours until someone joins or the time runs out   |
-| `paired`   |                             | The other side is there. From now on, clients send only binary data |
-| `peerLeft` |                             | The other side has gone                                             |
-| `error`    | `code`                      | The server ended the connection, and why                            |
+| Message    | Fields                      | Meaning                                                                        |
+| ---------- | --------------------------- | ------------------------------------------------------------------------------ |
+| `claimed`  | `roomNumber`, `expiresInMs` | The room number is yours until someone joins or the time runs out              |
+| `paired`   |                             | The other side is there. From now on, clients send binary data, and one report |
+| `peerLeft` |                             | The other side has gone                                                        |
+| `error`    | `code`                      | The server ended the connection, and why                                       |
 
 | Error code          | Meaning                                                                                                     |
 | ------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -60,7 +60,18 @@ The server answers with these:
 
 The server sends a WebSocket ping every 25 seconds, and drops a client that has sent nothing at all since the last one. It ends a transfer when nothing has moved for 15 minutes, and after 12 hours in any case.
 
-After `paired`, the server passes each binary message to the other side without reading it. A text message, or a binary message over 64,030 bytes, ends the connection. When one side falls behind, or a speed limit is reached, the server stops reading from the other side for a while.
+After `paired`, the server passes each binary message to the other side without reading it. A binary message over 64,030 bytes ends the connection. So does any text message except the report. When one side falls behind, or a speed limit is reached, the server stops reading from the other side for a while.
+
+The server can't tell how a transfer ended, so the client that made the code says so just before it closes the connection: `{ "type": "report", "outcome": "finished" }`. It says nothing else, and the server only adds one to that day's total. A second report, or one from the other side, is a `protocolError`. When the other side has gone first, the server waits one second for the report before it closes. A transfer with no report counts as `connectionLost`.
+
+| Outcome          | Meaning                                                     |
+| ---------------- | ----------------------------------------------------------- |
+| `finished`       | Both sides have every file                                  |
+| `declined`       | The receiver said no                                        |
+| `cancelled`      | A person stopped it, on either side                         |
+| `wrongCode`      | The two sides had different codes                           |
+| `connectionLost` | The other side left, or stopped answering                   |
+| `failed`         | Anything else, such as a full disk or a limit of the server |
 
 A room number can be joined once. The server removes it at the first join, so each code gives an attacker one guess. A join that is refused as `busy`, `rateLimited` or `sameRole` doesn't use the room number up. The receiver can try again, and this client does so every 15 seconds for up to 10 minutes.
 

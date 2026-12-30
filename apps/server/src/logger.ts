@@ -11,6 +11,7 @@ export type LogEvent =
   | "settingsNotRead"
   | "refused"
   | "usageNotSaved"
+  | "totalsNotSaved"
   | "transfersCutOff"
   | "signedIn"
   | "signInFailed"

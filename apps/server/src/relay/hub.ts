@@ -1,5 +1,5 @@
 import type { Socket } from "node:net";
-import { clientMessageSchema, clientVersionSchema, PROTOCOL_VERSION, type ClientMessage, type ServerErrorCode, type ServerMessage } from "@drop/protocol/server";
+import { clientMessageSchema, clientVersionSchema, PROTOCOL_VERSION, reportSchema, type ClientMessage, type ServerErrorCode, type ServerMessage } from "@drop/protocol/server";
 import type { RawData, WebSocket } from "ws";
 import type { AccessControl } from "../access/accessControl";
 import type { Config } from "../config";
@@ -10,9 +10,10 @@ import { ONE_MINUTE_MS } from "../limits/rateLimiter";
 import { SpeedLimit } from "../limits/speedLimit";
 import { dailyLimitsOf, type TransferSettings } from "../limits/transferSettings";
 import { logEvent } from "../logger";
+import type { DailyTotals } from "../stats/dailyTotals";
 import type { Invite } from "../store/inviteStore";
 import { Admission } from "./admission";
-import { refuseClient, sendToClient, type Client } from "./client";
+import { closeClient, refuseClient, sendToClient, type Client } from "./client";
 import { Heartbeat } from "./heartbeat";
 import { RelaySession, type SessionEnd, type SessionLimits } from "./session";
 import { WaitingRooms } from "./waitingRooms";
@@ -28,6 +29,8 @@ type ReadResult = { ok: true; message: ClientMessage } | { ok: false; code: Serv
 /** How long clients get to hear why they were closed when the server stops. */
 const GOODBYE_MS = 1000;
 const CHECK_EVERY_MS = 50;
+/** How long the client that made a code gets to say how its transfer ended, once the other side has gone. */
+const REPORT_WITHIN_MS = 1000;
 
 /** Waits for something to become true, for a limited time. */
 async function waitUntil(isTrue: () => boolean, limitMs: number): Promise<void> {
@@ -37,18 +40,30 @@ async function waitUntil(isTrue: () => boolean, limitMs: number): Promise<void> 
   }
 }
 
-function readClientMessage(data: RawData): ReadResult {
-  let value: unknown;
+/** Parses JSON that can hold anything. Null when it isn't JSON. */
+function parseJSON(data: RawData): unknown {
   try {
-    value = JSON.parse(data.toString());
+    return JSON.parse(data.toString());
   } catch {
-    return { ok: false, code: "protocolError" };
+    return null;
   }
+}
+
+function readClientMessage(data: RawData): ReadResult {
+  const value = parseJSON(data);
   const versionResult = clientVersionSchema.safeParse(value);
   if (versionResult.success && versionResult.data.version !== PROTOCOL_VERSION) return { ok: false, code: "upgradeRequired" };
 
   const result = clientMessageSchema.safeParse(value);
   return result.success ? { ok: true, message: result.data } : { ok: false, code: "protocolError" };
+}
+
+interface RelayServices {
+  config: Config;
+  dailyBudget: DailyBudget;
+  dailyTotals: DailyTotals;
+  access: AccessControl;
+  settings: TransferSettings;
 }
 
 /** What the request that opened a socket says about the client. */
@@ -67,12 +82,14 @@ export class RelayHub {
   private readonly totalSpeedLimit: SpeedLimit;
   private readonly dailyBudget: DailyBudget;
   private readonly settings: TransferSettings;
+  private readonly dailyTotals: DailyTotals;
 
-  constructor(config: Config, dailyBudget: DailyBudget, access: AccessControl, settings: TransferSettings) {
+  constructor({ config, dailyBudget, dailyTotals, access, settings }: RelayServices) {
     this.config = config;
     this.access = access;
     this.dailyBudget = dailyBudget;
     this.settings = settings;
+    this.dailyTotals = dailyTotals;
     this.waitingRooms = new WaitingRooms(config.MAX_WAITING_CODES, room => this.refuse(room.owner, "expired"));
     this.admission = new Admission(config, this.waitingRooms, dailyBudget, access, settings);
     this.connectionLimiter = new ConnectionLimiter(config.MAX_CONNECTIONS, config.MAX_CONNECTIONS_PER_ADDRESS);
@@ -157,6 +174,7 @@ export class RelayHub {
 
   /** Tells a connection over the limit why it's refused. It gets one second to hear it, so refused connections can't pile up. */
   private turnAway(socket: WebSocket): void {
+    this.countRefusal("rateLimited");
     logEvent("refused", { code: "rateLimited" });
     const message: ServerMessage = { type: "error", code: "rateLimited" };
     socket.send(JSON.stringify(message));
@@ -187,8 +205,12 @@ export class RelayHub {
           // ws gives every message as one Buffer, unless its binaryType is changed.
           client.phase.session.forward(client, data as Buffer);
         } else {
-          this.refuse(client, "protocolError");
+          this.handleReport(client, client.phase.session, data);
         }
+        return;
+      case "reporting":
+        // Files can still be on their way when the transfer has ended.
+        if (!isBinary) this.handleReport(client, client.phase.session, data);
         return;
       case "closed":
         return;
@@ -212,10 +234,22 @@ export class RelayHub {
     }
   }
 
+  /** Takes how a transfer ended from the client that made its code. */
+  private handleReport(client: Client, session: RelaySession, data: RawData): void {
+    const result = reportSchema.safeParse(parseJSON(data));
+    if (!result.success || client !== session.first || session.outcome) {
+      this.refuse(client, "protocolError");
+      return;
+    }
+    session.outcome = result.data.outcome;
+    if (client.phase.name === "reporting") this.finishReporting(client);
+  }
+
   private claim(client: Client, { token, role }: MessageOf<"claim">): void {
     if (token !== undefined) client.signInTokens = [token];
     const result = this.admission.checkClaim(client, role);
     if (!result.ok) {
+      this.countRefusal(result.code);
       this.refuse(client, result.code);
       return;
     }
@@ -234,6 +268,7 @@ export class RelayHub {
   private join(client: Client, { roomNumber, role }: MessageOf<"join">): void {
     const result = this.admission.checkJoin(client, roomNumber, role, this.sessions);
     if (!result.ok) {
+      this.countRefusal(result.code);
       this.refuse(client, result.code);
       return;
     }
@@ -242,7 +277,7 @@ export class RelayHub {
     const invite = room.identity.kind === "guest" ? room.identity.invite : null;
     if (invite && !this.useSend(invite, room.owner, client)) return;
 
-    this.leavePhase(room.owner);
+    this.leavePhase(room.owner, true);
     this.leavePhase(client);
     const session = new RelaySession(room.owner, client, this.createSessionLimits(invite), (limited, code) => {
       this.endSession(limited, code === "inviteExpired" ? { reason: "inviteEnded", code } : { reason: "stopped", code });
@@ -295,19 +330,50 @@ export class RelayHub {
   }
 
   /** Lets go of the timer or the room that a client holds before it's paired. */
-  private leavePhase(client: Client): void {
+  private leavePhase(client: Client, isJoined = false): void {
     if (client.phase.name === "connected") {
       clearTimeout(client.phase.firstMessageTimer);
     } else if (client.phase.name === "waiting") {
       this.waitingRooms.close(client.phase.room);
+      // The owner's start page always has a code to receive files, so those say nothing about how Drop is used.
+      if (!isJoined && client.phase.room.role === "sender") this.dailyTotals.add("nobodyJoined");
+    } else if (client.phase.name === "reporting") {
+      clearTimeout(client.phase.timer);
+      this.countTransfer(client.phase.session);
     }
     client.phase = { name: "closed" };
   }
 
   private endSession(session: RelaySession, end: SessionEnd): void {
     this.sessions.delete(session);
-    session.end(end);
+    const lastMessage = session.end(end);
+    const { first } = session;
+    const isFirstGone = (end.reason === "left" || end.reason === "refused") && end.client === first;
+    if (isFirstGone || session.outcome) {
+      closeClient(first, lastMessage);
+      this.countTransfer(session);
+    } else {
+      sendToClient(first, lastMessage);
+      first.phase = { name: "reporting", session, timer: setTimeout(() => this.finishReporting(first), REPORT_WITHIN_MS) };
+    }
     this.dailyBudget.save();
     logEvent("transferEnded", { transfers: this.sessions.size });
+  }
+
+  private finishReporting(client: Client): void {
+    this.leavePhase(client);
+    closeClient(client);
+  }
+
+  /** Counts a transfer once it's known how it ended. No report means that the connection was lost. */
+  private countTransfer({ outcome, movingMs }: RelaySession): void {
+    this.dailyTotals.add(outcome ?? "connectionLost");
+    this.dailyTotals.add("movingMs", Math.round(movingMs));
+  }
+
+  private countRefusal(code: ServerErrorCode): void {
+    if (code === "notFound") this.dailyTotals.add("wrongCode");
+    if (code === "rateLimited") this.dailyTotals.add("tooManyTries");
+    if (code === "dailyLimitReached") this.dailyTotals.add("overLimit");
   }
 }

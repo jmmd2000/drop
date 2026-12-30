@@ -26,10 +26,7 @@ type FilesToSend = Pick<SendOptions, "files">;
 type FilesToGet = Pick<ReceiveOptions, "decide">;
 
 /** What both sides have once they are connected through the server. */
-interface Met {
-  transport: RelayConnection;
-  code: string;
-}
+type Met = Pick<SendOptions, "transport" | "code" | "onOutcome">;
 
 /** Makes a code to share, waits for someone to join with it, and runs the transfer. */
 async function claimAndRun<Result>(role: TransferRole, { siteURL, token, onEvent, signal }: ClaimOptions, run: (met: Met) => Promise<Result>): Promise<Result> {
@@ -40,7 +37,7 @@ async function claimAndRun<Result>(role: TransferRole, { siteURL, token, onEvent
       () => void connection.close(),
       () => waitForPeer(connection, role, token, onEvent)
     );
-    return await run({ transport: connection, code });
+    return await run({ transport: connection, code, onOutcome: outcome => connection.report(outcome) });
   } finally {
     void connection.close();
   }

@@ -1,5 +1,5 @@
 import { DropError } from "../format/errors";
-import { PROTOCOL_VERSION, serverMessageSchema, type ClientMessage, type ServerMessage, type TransferRole } from "../format/serverMessages";
+import { PROTOCOL_VERSION, serverMessageSchema, type ClientMessage, type Report, type ServerMessage, type TransferOutcome, type TransferRole } from "../format/serverMessages";
 import { AsyncQueue } from "./asyncQueue";
 import { runCancellable } from "./cancelling";
 import { MAX_UNREAD_FRAMES, type Transport } from "./transport";
@@ -74,6 +74,11 @@ export class RelayConnection implements Transport {
     }
   }
 
+  /** Tells the server how the transfer ended. Only the side that made the code does. */
+  report(outcome: TransferOutcome): void {
+    if (this.socket.readyState === WebSocket.OPEN) this.sendToServer({ type: "report", outcome });
+  }
+
   receive(): Promise<Uint8Array<ArrayBuffer>> {
     return this.frames.next();
   }
@@ -83,7 +88,7 @@ export class RelayConnection implements Transport {
     return this.closed;
   }
 
-  private sendToServer(message: ClientMessage): void {
+  private sendToServer(message: ClientMessage | Report): void {
     this.socket.send(JSON.stringify(message));
   }
 

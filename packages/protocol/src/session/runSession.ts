@@ -1,6 +1,7 @@
-import { DropError } from "../format/errors";
+import { DropError, type DropErrorCode } from "../format/errors";
 import { encodeCancelledFrame } from "../format/frames";
 import { cancelReasonSchema, type CancelReason } from "../format/peerMessages";
+import type { TransferOutcome } from "../format/serverMessages";
 import { cancelledHere, runCancellable } from "./cancelling";
 import type { TransferEvent } from "./files";
 import type { Meeting } from "./meeting";
@@ -19,6 +20,22 @@ export interface SessionOptions {
   signal?: AbortSignal;
   /** Replaces some of the usual time limits. */
   timeLimits?: Partial<TimeLimits>;
+  /** Called once with how it ended, while the transport is still open. */
+  onOutcome?: (outcome: TransferOutcome) => void;
+}
+
+/** Every other error is a plain failure. */
+const OUTCOMES: Partial<Record<DropErrorCode, TransferOutcome>> = {
+  cancelled: "cancelled",
+  declined: "declined",
+  wrongCode: "wrongCode",
+  peerLeft: "connectionLost",
+  connectionLost: "connectionLost",
+  stalled: "connectionLost",
+};
+
+function outcomeOf(error: unknown): TransferOutcome {
+  return (error instanceof DropError && OUTCOMES[error.code]) || "failed";
 }
 
 /** The reason to give the other side for a failure on this side, or null if it has no use for one. */
@@ -27,11 +44,16 @@ function reasonForPeer(error: unknown): CancelReason | null {
   return cancelReasonSchema.safeParse(error.code).data ?? null;
 }
 
-/** Meets the other side, runs the body, and closes the transport however that ends. */
-export async function runSession<Result>(options: SessionOptions, meet: () => Promise<Meeting>, body: (meeting: Meeting) => Promise<Result>): Promise<Result> {
+/** Meets the other side, runs the body, which resolves with false when the files were declined, and closes the transport however that ends. */
+export async function runSession<Result extends boolean | void>(options: SessionOptions, meet: () => Promise<Meeting>, body: (meeting: Meeting) => Promise<Result>): Promise<Result> {
   const { transport, onEvent, signal } = options;
   const { meetingMs } = { ...DEFAULT_TIME_LIMITS, ...options.timeLimits };
   let channel: PeerChannel | null = null;
+  let hasReported = false;
+  const report = (outcome: TransferOutcome): void => {
+    if (!hasReported) options.onOutcome?.(outcome);
+    hasReported = true;
+  };
 
   const tellPeer = (reason: CancelReason): Promise<void> => {
     const sent = channel ? channel.send({ type: "cancel", reason }) : transport.send(encodeCancelledFrame());
@@ -40,21 +62,28 @@ export async function runSession<Result>(options: SessionOptions, meet: () => Pr
   let cancelling = Promise.resolve();
   const cancel = (): void => {
     // Closing makes everything that is still waiting fail, and that ends the session.
-    cancelling = tellPeer("cancelled").then(() => void transport.close());
+    cancelling = tellPeer("cancelled").then(() => {
+      report("cancelled");
+      void transport.close();
+    });
     channel?.end(cancelledHere());
   };
 
   try {
-    return await runCancellable(signal, cancel, async () => {
+    const result = await runCancellable(signal, cancel, async () => {
       const meeting = await runWithin(meetingMs, () => void transport.close(), meet);
       channel = meeting.channel;
       onEvent({ type: "connected" });
       return body(meeting);
     });
+    report(result === false ? "declined" : "finished");
+    return result;
   } catch (error) {
     const reason = reasonForPeer(error);
     // A person's cancel has been passed on already, by the time it ends up here.
     if (channel && reason && reason !== "cancelled") await tellPeer(reason);
+    await cancelling;
+    report(outcomeOf(error));
     throw error;
   } finally {
     await cancelling;

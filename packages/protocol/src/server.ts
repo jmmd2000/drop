@@ -7,9 +7,11 @@ export {
   clientMessageSchema,
   clientVersionSchema,
   PROTOCOL_VERSION,
+  reportSchema,
   serverMessageSchema,
   type ClientMessage,
   type ServerErrorCode,
   type ServerMessage,
+  type TransferOutcome,
   type TransferRole,
 } from "./format/serverMessages";

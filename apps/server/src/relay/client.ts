@@ -5,7 +5,13 @@ import type { RelaySession } from "./session";
 import type { WaitingRoom } from "./waitingRooms";
 
 /** Where a client is. Each phase holds only what that phase needs. */
-export type ClientPhase = { name: "connected"; firstMessageTimer: NodeJS.Timeout } | { name: "waiting"; room: WaitingRoom } | { name: "paired"; session: RelaySession } | { name: "closed" };
+export type ClientPhase =
+  | { name: "connected"; firstMessageTimer: NodeJS.Timeout }
+  | { name: "waiting"; room: WaitingRoom }
+  | { name: "paired"; session: RelaySession }
+  /** The transfer is over, and the server waits a moment to hear how it ended. */
+  | { name: "reporting"; session: RelaySession; timer: NodeJS.Timeout }
+  | { name: "closed" };
 
 export interface Client {
   socket: WebSocket;
@@ -26,10 +32,10 @@ export function sendToClient(client: Client, message: ServerMessage): void {
   }
 }
 
-/** Sends a last message, then closes the socket once everything queued has gone out. */
-export function closeClient(client: Client, message: ServerMessage): void {
+/** Closes the socket once everything queued has gone out, with a last message if there is one. */
+export function closeClient(client: Client, message?: ServerMessage): void {
   client.phase = { name: "closed" };
-  sendToClient(client, message);
+  if (message) sendToClient(client, message);
   client.socket.close();
 }
 

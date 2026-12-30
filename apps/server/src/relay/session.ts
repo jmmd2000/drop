@@ -1,4 +1,4 @@
-import type { ServerErrorCode, ServerMessage } from "@drop/protocol/server";
+import type { ServerErrorCode, ServerMessage, TransferOutcome } from "@drop/protocol/server";
 import type { InviteProblem } from "../access/invites";
 import type { DailyBudget, DailyLimits } from "../limits/dailyBudget";
 import type { SpeedLimit } from "../limits/speedLimit";
@@ -33,9 +33,12 @@ export interface SessionLimits {
   invite: Invite | null;
 }
 
+/** A longer wait between two messages is a person deciding or a device that is stuck, not data moving. */
+const LONGEST_MOVING_GAP_MS = 1000;
+
 /** Two paired clients, and a pipe each way between them. */
 export class RelaySession {
-  private readonly first: Client;
+  readonly first: Client;
   private readonly second: Client;
   private readonly fromFirst: Pipe;
   private readonly fromSecond: Pipe;
@@ -49,6 +52,11 @@ export class RelaySession {
   private readonly dailyLimits: DailyLimits;
   private readonly onLimit: (session: RelaySession, code: ServerErrorCode) => void;
   private forwardedBytes = 0;
+  private lastForwardAt = performance.now();
+  /** For how long data has moved. */
+  movingMs = 0;
+  /** How it ended, as the first client says. */
+  outcome: TransferOutcome | null = null;
 
   /** The first client is the one that asked for the code. Calls `onLimit` when the session has reached a limit, and the caller then ends it. */
   constructor(first: Client, second: Client, limits: SessionLimits, onLimit: (session: RelaySession, code: ServerErrorCode) => void) {
@@ -84,23 +92,26 @@ export class RelaySession {
       return;
     }
     this.forwardedBytes += message.length;
+    const forwardedAt = performance.now();
+    this.movingMs += Math.min(forwardedAt - this.lastForwardAt, LONGEST_MOVING_GAP_MS);
+    this.lastForwardAt = forwardedAt;
     const pipe = from === this.first ? this.fromFirst : this.fromSecond;
     pipe.forward(message);
     this.idleTimer.refresh();
   }
 
   /**
-   * Closes both sides, after anything still on its way to them. Every end of a session comes through here,
-   * and this decides what each side is told.
+   * Closes the second side, after anything still on its way to it, and gives what the first is to be told.
+   * Every end of a session comes through here, and this decides what each side is told.
    */
-  end(end: SessionEnd): void {
+  end(end: SessionEnd): ServerMessage {
     clearTimeout(this.idleTimer);
     clearTimeout(this.maxTimer);
     clearTimeout(this.inviteTimer);
     this.fromFirst.stop();
     this.fromSecond.stop();
-    closeClient(this.first, this.messageFor(this.first, end));
     closeClient(this.second, this.messageFor(this.second, end));
+    return this.messageFor(this.first, end);
   }
 
   private messageFor(client: Client, end: SessionEnd): ServerMessage {

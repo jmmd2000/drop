@@ -14,8 +14,10 @@ import { DailyBudget } from "./limits/dailyBudget";
 import { TransferSettings } from "./limits/transferSettings";
 import { RelayHub } from "./relay/hub";
 import { openDatabase } from "./store/database";
+import { DailyTotals } from "./stats/dailyTotals";
 import { InviteStore } from "./store/inviteStore";
 import { SettingsStore } from "./store/settingsStore";
+import { TotalsStore } from "./store/totalsStore";
 import { UsageStore } from "./store/usageStore";
 
 const ONE_DAY_MS = 86_400_000;
@@ -51,7 +53,8 @@ export async function startApp(config: Config): Promise<RunningApp> {
   const signingKey = loadSigningKey(settings);
   const access = new AccessControl(await OwnerAccess.create(config.OWNER_PASSWORD, signingKey, settings), new Invites(new InviteStore(database), deriveKey(signingKey, "guest tokens")));
   const cleanupTimer = startCleanup(access.invites);
-  const hub = new RelayHub(config, dailyBudget, access, transferSettings);
+  const dailyTotals = new DailyTotals(new TotalsStore(database));
+  const hub = new RelayHub({ config, dailyBudget, dailyTotals, access, settings: transferSettings });
   // Encrypted data doesn't compress, so compression would only cost time.
   const webSocketServer = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES, perMessageDeflate: false });
   const server = serve({ fetch: createHTTPApp({ config, hub, database, access, transferSettings, dailyBudget }).fetch, port: config.PORT, websocket: { server: webSocketServer } });
@@ -66,6 +69,7 @@ export async function startApp(config: Config): Promise<RunningApp> {
       clearInterval(cleanupTimer);
       hub.stop();
       dailyBudget.save();
+      dailyTotals.stop();
       server.close();
       await once(server, "close");
       database.close();

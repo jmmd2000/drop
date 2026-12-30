@@ -4,6 +4,7 @@ on:
   push:
     branches: [master]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -42,5 +43,43 @@ jobs:
       - name: Integration tests
         run: pnpm test:integration
 
-      - name: Build
-        run: pnpm build
+      - name: Install the browsers
+        run: pnpm --filter @drop/web exec playwright install --with-deps
+
+      - name: Build and run the browser tests
+        run: pnpm test:e2e
+
+      - name: Check the npm package
+        run: pnpm check:package
+
+  # The check job runs the same tests on Linux.
+  command-line:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Command line tests
+        run: pnpm test:cli
+
+      - name: Build the command line tool
+        run: pnpm --filter @drop/cli build
+
+      - name: Check the npm package
+        run: pnpm check:package

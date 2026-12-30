@@ -103,18 +103,23 @@ test("files cross whole, keep the files already there, and both sides print the 
   expect(receiver.output).toContain(`${hash}  big (2).bin\n`);
 }, 30_000);
 
-test("Ctrl-C part way through removes the unfinished file, and the other side is told", async () => {
-  await writeFile(path.join(sendFolder, "big.bin"), randomBytes(300_000_000));
-  const sender = runDrop(sendFolder, "send", "big.bin");
-  const receiver = runDrop(receiveFolder, "receive", await sender.waitForOutput(CODE_PATTERN), "--yes");
-  await expect.poll(() => readdir(receiveFolder), { timeout: 10_000 }).toHaveLength(1);
+// Node can't send Ctrl-C to another program on Windows. It ends the program at once.
+test.skipIf(process.platform === "win32")(
+  "Ctrl-C part way through removes the unfinished file, and the other side is told",
+  async () => {
+    await writeFile(path.join(sendFolder, "big.bin"), randomBytes(300_000_000));
+    const sender = runDrop(sendFolder, "send", "big.bin");
+    const receiver = runDrop(receiveFolder, "receive", await sender.waitForOutput(CODE_PATTERN), "--yes");
+    await expect.poll(() => readdir(receiveFolder), { timeout: 10_000 }).toHaveLength(1);
 
-  receiver.interrupt();
-  expect([await sender.waitForExit(), await receiver.waitForExit()]).toEqual([1, 1]);
-  expect(receiver.errorOutput).toContain("Cancelled.");
-  expect(sender.errorOutput).toContain("The other side cancelled.");
-  await expect(readdir(receiveFolder)).resolves.toEqual([]);
-}, 30_000);
+    receiver.interrupt();
+    expect([await sender.waitForExit(), await receiver.waitForExit()]).toEqual([1, 1]);
+    expect(receiver.errorOutput).toContain("Cancelled.");
+    expect(sender.errorOutput).toContain("The other side cancelled.");
+    await expect(readdir(receiveFolder)).resolves.toEqual([]);
+  },
+  30_000
+);
 
 test("receive with no terminal stops before it uses up the code", async () => {
   await writeFile(path.join(sendFolder, "a.txt"), "hello");

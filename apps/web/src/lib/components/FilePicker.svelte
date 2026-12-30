@@ -1,17 +1,21 @@
 <script lang="ts">
   import { checkPickedFiles, checkPickedFolder, readDrop, type Picked, type PickedItem } from "../transfer/pickedFiles";
+  import Button from "./Button.svelte";
   import MainPanel from "./MainPanel.svelte";
 
   interface Props {
+    title: string;
     detail?: string;
     /** The most that the files can hold together. */
     maxBytes?: number;
     /** Files that are dropped on the page do nothing. */
     ignoresDrops?: boolean;
     onpick: (items: PickedItem[]) => void;
+    /** Leaves without sending, where that is possible. */
+    oncancel?: () => void;
   }
 
-  const { detail, maxBytes = Infinity, ignoresDrops = false, onpick }: Props = $props();
+  const { title, detail, maxBytes = Infinity, ignoresDrops = false, onpick, oncancel }: Props = $props();
 
   let problem = $state("");
   let isDraggedOver = $state(false);
@@ -62,7 +66,13 @@
 
 <svelte:window ondragover={dragOver} ondragleave={dragLeave} ondrop={drop} />
 
-<MainPanel headingLevel={2} title={isDraggedOver ? "Drop to send" : "Send"} detail={isDraggedOver ? undefined : detail} markFilled={isDraggedOver ? 1 : 0}>
+<MainPanel
+  headingLevel={2}
+  markPlace={canPickFolder || oncancel ? "aboveButtons" : "bottom"}
+  title={isDraggedOver ? "Drop to send" : title}
+  detail={isDraggedOver ? undefined : detail}
+  markFilled={isDraggedOver ? 1 : 0}
+>
   <p id="file-problem" class="problem" role="alert">{problem}</p>
   <div class={{ isDraggedOver }}>
     <label class="files">
@@ -74,6 +84,9 @@
         Choose a folder
         <input type="file" webkitdirectory onchange={pickFolder} aria-describedby="file-problem" />
       </label>
+    {/if}
+    {#if oncancel}
+      <Button variant="secondary" onclick={oncancel}>Cancel</Button>
     {/if}
   </div>
 </MainPanel>

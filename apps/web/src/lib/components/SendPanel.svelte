@@ -3,11 +3,9 @@
   import { progressShare } from "../transfer/progressShare";
   import { SendTransfer, type SendStage } from "../transfer/sendTransfer.svelte";
   import Button from "./Button.svelte";
-  import CopyButton from "./CopyButton.svelte";
-  import Countdown from "./Countdown.svelte";
+  import CodeToShare from "./CodeToShare.svelte";
   import FilePicker from "./FilePicker.svelte";
   import MainPanel from "./MainPanel.svelte";
-  import QRCode from "./QRCode.svelte";
   import StageAnnouncement from "./StageAnnouncement.svelte";
   import TransferProgress from "./TransferProgress.svelte";
   import TransferStage from "./TransferStage.svelte";
@@ -15,6 +13,10 @@
   interface Props {
     /** The send that is on the page. */
     transfer: SendTransfer | null;
+    /** The code of someone who asked for files. They get the files, and no new code is made. */
+    requestCode?: string;
+    /** Called when nothing more can be sent to them. */
+    onrequestend?: () => void;
     /** Shown under the heading before a send. */
     detail?: string;
     /** The most that one send can hold. */
@@ -27,11 +29,10 @@
     onend?: () => void;
   }
 
-  let { transfer = $bindable(), detail, maxBytes, blockedReason, ignoresDrops, onend }: Props = $props();
+  let { transfer = $bindable(), requestCode, onrequestend, detail, maxBytes, blockedReason, ignoresDrops, onend }: Props = $props();
 
   const stage = $derived(transfer?.stage ?? null);
   const items = $derived(transfer?.items ?? []);
-  const link = $derived(stage?.name === "waiting" ? `${location.origin}/#${stage.code}` : "");
   const isPeerQuiet = $derived(stage?.name === "sending" && stage.isPeerQuiet);
   const isOver = $derived(stage?.name === "finished" || stage?.name === "failed");
 
@@ -65,6 +66,7 @@
   function startAgain(): void {
     section.focus();
     transfer = null;
+    if (requestCode) onrequestend?.();
   }
 </script>
 
@@ -83,26 +85,19 @@
       confirmedCount={transfer.confirmedCount}
     >
       {#if stage.name === "waiting"}
-        <p class="code">{stage.code}</p>
-        <div class="share">
-          <QRCode text={link} label="QR code that opens the link" />
-          <div>
-            <p>Expires in <Countdown endsAt={stage.expiresAt} /></p>
-            <CopyButton text={link} label="Copy link" />
-          </div>
-        </div>
+        <CodeToShare code={stage.code} expiresAt={stage.expiresAt} />
       {:else if stage.name === "sending"}
         <TransferProgress label="Sending" progress={stage.progress} isMoving={!isPeerQuiet} />
       {/if}
 
       {#snippet actions()}
-        {#if stage.name === "failed" && !blockedReason}
-          <Button onclick={() => (transfer = new SendTransfer(items))}>Send again</Button>
+        {#if stage.name === "failed" && !blockedReason && !requestCode}
+          <Button onclick={() => (transfer = new SendTransfer(items, requestCode))}>Send again</Button>
         {/if}
         {#if stage.name === "finished"}
-          <Button onclick={startAgain}>Send more</Button>
+          <Button onclick={startAgain}>{requestCode ? "Close" : "Send more"}</Button>
         {:else if stage.name === "failed"}
-          <Button variant="secondary" onclick={startAgain}>Send others</Button>
+          <Button variant="secondary" onclick={startAgain}>{requestCode ? "Close" : "Send others"}</Button>
         {:else}
           <Button variant="secondary" onclick={() => transfer?.cancel()}>Cancel</Button>
         {/if}
@@ -111,7 +106,14 @@
   {:else if blockedReason}
     <MainPanel headingLevel={2} title="Send" detail={blockedReason} />
   {:else}
-    <FilePicker {detail} {maxBytes} {ignoresDrops} onpick={picked => (transfer = new SendTransfer(picked))} />
+    <FilePicker
+      title={requestCode ? "Send to the other device" : "Send"}
+      {detail}
+      {maxBytes}
+      {ignoresDrops}
+      onpick={picked => (transfer = new SendTransfer(picked, requestCode))}
+      oncancel={requestCode ? onrequestend : undefined}
+    />
   {/if}
 </section>
 
@@ -121,38 +123,5 @@
     flex: 1;
     flex-direction: column;
     min-block-size: 0;
-  }
-
-  .code {
-    margin-block-start: var(--space-small);
-    font-size: var(--text-code);
-    font-weight: 600;
-    line-height: 1.05;
-    letter-spacing: -0.04em;
-    overflow-wrap: anywhere;
-  }
-
-  .share {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--space-medium);
-    margin-block-start: var(--space-large);
-
-    & > div {
-      display: grid;
-      justify-items: start;
-      gap: 0.875rem;
-    }
-
-    @media (width >= 56rem) {
-      gap: var(--space-large);
-      margin-block-start: auto;
-
-      /* Leaves room for Cancel. */
-      & > div {
-        padding-block-end: calc(var(--control-height) + 0.625rem);
-      }
-    }
   }
 </style>

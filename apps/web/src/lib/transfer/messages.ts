@@ -5,8 +5,10 @@ import type { PickedItem } from "./pickedFiles";
 /** What the page tells the worker. Each worker runs one transfer. */
 export type MessageToWorker =
   /** A File is only a reference, so the worker reads its content straight from the disk. */
-  | { type: "send"; siteURL: string; items: PickedItem[] }
+  | { type: "send"; siteURL: string; items: PickedItem[]; requestCode?: string }
   | { type: "receive"; siteURL: string; code: string; tabID: string }
+  /** Asks for files, and gets a code to share. */
+  | { type: "request"; siteURL: string; tabID: string }
   /** What the person said to the offer. */
   | { type: "answer"; isAccepted: boolean }
   | { type: "cancel" };

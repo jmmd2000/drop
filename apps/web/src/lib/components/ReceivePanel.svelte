@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
   import { formatBytes, totalSize } from "@drop/protocol/client";
   import { takeSecretFromAddress } from "../addressSecret";
   import { canStoreFiles, hasSpaceFor } from "../storage/privateStorage";
@@ -8,9 +9,12 @@
   import { messageForFailure, PEER_QUIET } from "../transfer/failureMessages";
   import { progressShare } from "../transfer/progressShare";
   import { ReceiveTransfer, type ReceiveStage } from "../transfer/receiveTransfer.svelte";
+  import { StandingRequest } from "../transfer/standingRequest.svelte";
   import Button from "./Button.svelte";
   import Card from "./Card.svelte";
+  import CodeToShare from "./CodeToShare.svelte";
   import MainPanel from "./MainPanel.svelte";
+  import QRCode from "./QRCode.svelte";
   import StageAnnouncement from "./StageAnnouncement.svelte";
   import TextField from "./TextField.svelte";
   import TransferProgress from "./TransferProgress.svelte";
@@ -23,9 +27,13 @@
     isMain?: boolean;
     /** A link then only fills in its code. */
     isSending?: boolean;
+    /** Whether this person can ask for files. */
+    canAsk?: boolean;
+    /** Called when a code turns out to be from someone who asked for files. */
+    onrequestcode: (code: string) => void;
   }
 
-  let { transfer = $bindable(), isMain = false, isSending = false }: Props = $props();
+  let { transfer = $bindable(), isMain = false, isSending = false, canAsk = false, onrequestcode }: Props = $props();
 
   let code = $state("");
   let problem = $state<string | null>(null);
@@ -52,6 +60,7 @@
   const STATUS: Record<ReceiveStage["name"], string> = {
     connecting: "Connecting",
     waitingForServer: "Waiting for the server",
+    asking: "Waiting for the other device",
     offered: "Accept these files?",
     receiving: "Receiving",
     finished: "Received",
@@ -70,6 +79,8 @@
     switch (current.name) {
       case "waitingForServer":
         return "The server is busy. Your code still works, and this page keeps trying.";
+      case "asking":
+        return "Scan this or type it on the device that has the files";
       case "offered":
         return isTooBig ? `These files need ${formatBytes(totalSize(files))} on this device.` : undefined;
       case "failed":
@@ -94,12 +105,47 @@
     if (stage?.name === "offered") void hasSpaceFor(totalSize(files)).then(answer => (hasSpace = answer));
   });
 
+  /** The server keeps a code that is used in the wrong direction, so it can still be used in the right one. */
+  $effect(() => {
+    if (stage?.name !== "failed" || stage.failure.code !== "sameRole") return;
+    const requestCode = code;
+    transfer = null;
+    code = "";
+    onrequestcode(requestCode);
+  });
+
+  /** A wide page always shows a code. A phone shows one when it's asked to. */
+  const isWide = new MediaQuery("width >= 56rem");
+  let isStorable = $state(false);
+  void canStore.then(answer => (isStorable = answer));
+  const canAskNow = $derived(canAsk && isStorable && !transfer && !isSending);
+  let standing = $state.raw<StandingRequest | null>(null);
+
+  $effect(() => {
+    if (!canAskNow || !isWide.current) return;
+    const request = new StandingRequest(offered => {
+      hasSpace = null;
+      transfer = offered;
+    });
+    standing = request;
+    return () => {
+      standing = null;
+      request.stop();
+    };
+  });
+
+  async function ask(): Promise<void> {
+    await storageReady;
+    hasSpace = null;
+    transfer = ReceiveTransfer.ask({ keepsScreenOn: true });
+  }
+
   async function start(): Promise<void> {
     problem = describeCodeProblem(code);
     if (problem) return;
     await storageReady;
     hasSpace = null;
-    transfer = new ReceiveTransfer(code);
+    transfer = ReceiveTransfer.join(code);
   }
 
   function submit(event: SubmitEvent): void {
@@ -121,7 +167,7 @@
 
 <svelte:window onhashchange={openLink} />
 
-<section class={{ isLarge: isMain || transfer }} aria-label="Receive" tabindex="-1" bind:this={section}>
+<section class={{ isLarge: isMain || transfer || (canAsk && isWide.current) }} aria-label="Receive" tabindex="-1" bind:this={section}>
   <StageAnnouncement {title} {detail} />
   {#if transfer && stage && title}
     <TransferStage
@@ -130,11 +176,14 @@
       isDone={stage.name === "finished"}
       isStopped={stage.name === "failed" || stage.name === "declined" || isTooBig || isPeerQuiet}
       share={stage.name === "receiving" ? progressShare(stage.progress) : null}
+      showsCode={stage.name === "asking"}
       {files}
       receivedFiles={transfer.receivedFiles}
       {saver}
     >
-      {#if stage.name === "receiving"}
+      {#if stage.name === "asking"}
+        <CodeToShare code={stage.code} expiresAt={stage.expiresAt} />
+      {:else if stage.name === "receiving"}
         <TransferProgress label="Receiving" progress={stage.progress} isMoving={!isPeerQuiet} />
       {/if}
 
@@ -159,8 +208,16 @@
   {:else if isMain}
     <MainPanel headingLevel={2} title="Receive" markPlace="top">{@render codeForm()}</MainPanel>
   {:else}
-    <Card isStrip>
+    <Card isStrip={!canAsk || !isWide.current}>
       <h2>Receive</h2>
+      {#if standing?.code}
+        <div class="standing">
+          <QRCode text="{location.origin}/#{standing.code}" label="QR code for sending files here" />
+          <p>Scan this or type <strong>{standing.code}</strong> on your phone to send files here</p>
+        </div>
+      {:else if canAskNow && !isWide.current}
+        <div><Button variant="secondary" onclick={ask}>Show a code</Button></div>
+      {/if}
       {@render codeForm()}
     </Card>
   {/if}
@@ -186,6 +243,35 @@
     flex: 1;
     flex-direction: column;
     min-block-size: 0;
+  }
+
+  .isLarge > :global(div) {
+    flex: 1;
+  }
+
+  .standing {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-medium);
+    margin-block: 1.25rem var(--space-large);
+
+    p {
+      max-inline-size: 17em;
+    }
+
+    /* A low window has less room above the code field. */
+    @media (height < 44rem) {
+      margin-block: 0.75rem;
+
+      :global(svg) {
+        inline-size: 10.5rem;
+      }
+    }
+
+    strong {
+      font-weight: 600;
+      white-space: nowrap;
+    }
   }
 
   form {

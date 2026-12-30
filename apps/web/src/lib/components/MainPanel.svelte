@@ -11,7 +11,7 @@
     /** Something ended or is in the way, so the panel loses its colour. */
     isStopped?: boolean;
     /** Where the mark goes when there is little width. None leaves it out at every width. */
-    markPlace?: "bottom" | "top" | "none";
+    markPlace?: "bottom" | "aboveButtons" | "top" | "none";
     /** How much of the mark is filled, from 0 to 1. */
     markFilled?: number;
     isTicked?: boolean;
@@ -90,6 +90,15 @@
   @container (width < 20rem) {
     .panel > .mark {
       block-size: 44cqi;
+    }
+  }
+
+  @container (width < 44rem) {
+    .panel > .aboveButtons {
+      --buttons-height: calc(var(--control-height) + 1.5rem);
+
+      inset-block-end: calc(var(--space-panel) + var(--buttons-height));
+      block-size: min(50cqi, 100% - 2 * var(--space-panel) - var(--buttons-height));
     }
   }
 

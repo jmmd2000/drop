@@ -1,4 +1,4 @@
-import { DropError, receiveOverRelay, sendOverRelay, type OfferedFile, type SinkFactory } from "@drop/protocol/client";
+import { answerRequestOverRelay, DropError, receiveOverRelay, requestOverRelay, sendOverRelay, type OfferedFile, type SinkFactory, type TransferEvent } from "@drop/protocol/client";
 import { createPrivateSink } from "../storage/privateStorage";
 import { createSource } from "./fileSource";
 import type { Failure, MessageFromWorker, MessageToWorker } from "./messages";
@@ -10,6 +10,10 @@ let giveAnswer: (isAccepted: boolean) => void = () => undefined;
 
 function post(message: MessageFromWorker): void {
   self.postMessage(message);
+}
+
+function postEvent(event: TransferEvent): void {
+  post({ type: "event", event });
 }
 
 function describeFailure(error: unknown): Failure {
@@ -35,27 +39,23 @@ async function run(transfer: Promise<boolean>): Promise<void> {
 
 self.addEventListener("message", ({ data: message }: MessageEvent<MessageToWorker>) => {
   switch (message.type) {
-    case "send":
-      void run(
-        sendOverRelay({
-          siteURL: message.siteURL,
-          files: message.items.map(createSource),
-          signal: controller.signal,
-          onEvent: event => post({ type: "event", event }),
-        }).then(() => true)
-      );
+    case "send": {
+      const { siteURL, requestCode } = message;
+      const options = { siteURL, files: message.items.map(createSource), signal: controller.signal, onEvent: postEvent };
+      const sending = requestCode ? answerRequestOverRelay({ ...options, code: requestCode }) : sendOverRelay(options);
+      void run(sending.then(() => true));
       return;
-    case "receive":
-      void run(
-        receiveOverRelay({
-          siteURL: message.siteURL,
-          code: message.code,
-          signal: controller.signal,
-          onEvent: event => post({ type: "event", event }),
-          decide: files => askPage(files, message.tabID),
-        })
-      );
+    }
+    case "receive": {
+      const { siteURL, code, tabID } = message;
+      void run(receiveOverRelay({ siteURL, code, signal: controller.signal, onEvent: postEvent, decide: files => askPage(files, tabID) }));
       return;
+    }
+    case "request": {
+      const { siteURL, tabID } = message;
+      void run(requestOverRelay({ siteURL, signal: controller.signal, onEvent: postEvent, decide: files => askPage(files, tabID) }));
+      return;
+    }
     case "answer":
       giveAnswer(message.isAccepted);
       return;

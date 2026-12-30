@@ -8,6 +8,8 @@ export type ReceiveStage =
   | { name: "connecting" }
   /** The server has no space yet, and the worker keeps trying. */
   | { name: "waitingForServer"; reason: RetryReason }
+  /** This side asked for files, and nobody has joined yet. */
+  | { name: "asking"; code: string; expiresAt: number }
   | { name: "offered" }
   | { name: "receiving"; progress: Progress | null; isPeerQuiet: boolean }
   | { name: "finished" }
@@ -21,9 +23,23 @@ export class ReceiveTransfer {
   /** Each file that has arrived and passed its check, in the order of the offer. They stay after a later file fails. */
   receivedFiles = $state.raw<File[]>([]);
   private readonly runner = new TransferRunner(message => this.handleMessage(message));
+  private onStage: () => void = () => undefined;
 
-  constructor(code: string) {
-    this.runner.post({ type: "receive", siteURL: location.origin, code, tabID: TAB_ID });
+  /** Joins a sender with the code that they shared. */
+  static join(code: string): ReceiveTransfer {
+    const transfer = new ReceiveTransfer();
+    transfer.runner.keepScreenOn();
+    transfer.runner.post({ type: "receive", siteURL: location.origin, code, tabID: TAB_ID });
+    return transfer;
+  }
+
+  /** Asks for files, and gets a code to share. The screen can go off until someone joins. */
+  static ask({ keepsScreenOn, onStage }: { keepsScreenOn: boolean; onStage?: () => void }): ReceiveTransfer {
+    const transfer = new ReceiveTransfer();
+    if (onStage) transfer.onStage = onStage;
+    if (keepsScreenOn) transfer.runner.keepScreenOn();
+    transfer.runner.post({ type: "request", siteURL: location.origin, tabID: TAB_ID });
+    return transfer;
   }
 
   answer(isAccepted: boolean): void {
@@ -36,6 +52,12 @@ export class ReceiveTransfer {
   }
 
   private handleMessage(message: MessageFromWorker): void {
+    const stageBefore = this.stage.name;
+    this.applyMessage(message);
+    if (this.stage.name !== stageBefore) this.onStage();
+  }
+
+  private applyMessage(message: MessageFromWorker): void {
     switch (message.type) {
       case "event":
         this.handleEvent(message.event);
@@ -67,8 +89,12 @@ export class ReceiveTransfer {
       case "progress":
         this.stage = { name: "receiving", progress: event, isPeerQuiet: false };
         return;
-      case "connected":
       case "codeReady":
+        this.stage = { name: "asking", code: event.code, expiresAt: Date.now() + event.expiresInMs };
+        return;
+      case "connected":
+        this.runner.keepScreenOn();
+        return;
       case "peerQuiet":
         if (this.stage.name === "receiving") this.stage = { ...this.stage, isPeerQuiet: true };
         return;

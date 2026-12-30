@@ -53,18 +53,23 @@
 </script>
 
 <div class={["stage", { showsCode }]} bind:this={element}>
-  <TwoPanels>
-    {#snippet main()}
-      <MainPanel headingLevel={2} {title} isTitleHidden={showsCode} {detail} {isStopped} {markPlace} markFilled={isDone ? 1 : (share ?? 0)} isTicked={isDone}>
-        <div class="content">{@render children?.()}</div>
-      </MainPanel>
-    {/snippet}
-    {#snippet side()}
-      <Card><FileList {files} {receivedFiles} {saver} {sentFiles} {confirmedCount} /></Card>
-    {/snippet}
-  </TwoPanels>
+  {#if files.length > 0}
+    <TwoPanels main={panel}>
+      {#snippet side()}
+        <Card><FileList {files} {receivedFiles} {saver} {sentFiles} {confirmedCount} /></Card>
+      {/snippet}
+    </TwoPanels>
+  {:else}
+    {@render panel()}
+  {/if}
   <div class={["actions", { isStopped }]} tabindex="-1" bind:this={actionsElement}>{@render actions()}</div>
 </div>
+
+{#snippet panel()}
+  <MainPanel headingLevel={2} {title} isTitleHidden={showsCode} {detail} {isStopped} {markPlace} markFilled={isDone ? 1 : (share ?? 0)} isTicked={isDone}>
+    <div class="content">{@render children?.()}</div>
+  </MainPanel>
+{/snippet}
 
 <style>
   .stage {

@@ -28,10 +28,14 @@
   let whoAmI = $state.raw<WhoAmI | null>(null);
   let send = $state.raw<SendTransfer | null>(null);
   let receive = $state.raw<ReceiveTransfer | null>(null);
+  /** The code of someone who asked for files, while this page sends to them. */
+  let requestCode = $state<string | null>(null);
+
   /** Shows how a transfer is going to someone who is in another tab. */
   const title = $derived.by(() => {
     const stage = send?.stage ?? receive?.stage;
     if (stage?.name === "sending" || stage?.name === "receiving") return `${Math.floor(progressShare(stage.progress) * 100)}%`;
+    if (stage?.name === "offered" && receive) return "Accept?";
     if (stage?.name === "finished") return send ? "Sent" : "Received";
     return undefined;
   });
@@ -49,33 +53,43 @@
     <!-- Browsers only allow encryption on a secure address. -->
     <MainPanel headingLevel={2} title="Drop needs a secure address" detail="Open it with https." isStopped />
   {:else}
-    {#if whoAmI?.role === "guest"}
-      <div hidden={receive !== null}>
-        <SendPanel
-          bind:transfer={send}
-          detail={describeInvite(whoAmI.invite)}
-          maxBytes={whoAmI.invite.maxBytesPerSend}
-          blockedReason={BLOCKED_REASONS[whoAmI.invite.state]}
-          ignoresDrops={receive !== null}
-          onend={refresh}
+    <div class={{ isTwoColumns: whoAmI?.role === "owner" && !send && !receive && !requestCode }}>
+      {#if requestCode}
+        <div><SendPanel bind:transfer={send} {requestCode} onrequestend={() => (requestCode = null)} /></div>
+      {:else if whoAmI?.role === "guest"}
+        <div hidden={receive !== null}>
+          <SendPanel
+            bind:transfer={send}
+            detail={describeInvite(whoAmI.invite)}
+            maxBytes={whoAmI.invite.maxBytesPerSend}
+            blockedReason={BLOCKED_REASONS[whoAmI.invite.state]}
+            ignoresDrops={receive !== null}
+            onend={refresh}
+          />
+        </div>
+      {:else if whoAmI?.role === "owner"}
+        <div hidden={receive !== null}>
+          <SendPanel bind:transfer={send} detail={canDrop ? "Drop files or a folder anywhere on the page" : undefined} ignoresDrops={receive !== null} />
+        </div>
+      {/if}
+
+      <div class={{ isSmall: !receive && whoAmI?.role !== "nobody" }} hidden={whoAmI === null || send !== null || requestCode !== null}>
+        <ReceivePanel
+          bind:transfer={receive}
+          isSending={send !== null || requestCode !== null}
+          isMain={whoAmI?.role === "nobody"}
+          canAsk={whoAmI?.role === "owner"}
+          onrequestcode={code => (requestCode = code)}
         />
       </div>
-    {:else if whoAmI?.role === "owner"}
-      <div hidden={receive !== null}>
-        <SendPanel bind:transfer={send} detail={canDrop ? "Drop files or a folder anywhere on the page" : undefined} ignoresDrops={receive !== null} />
-      </div>
-    {/if}
 
-    <div class={{ isSmall: !receive && whoAmI?.role !== "nobody" }} hidden={whoAmI === null || send !== null}>
-      <ReceivePanel bind:transfer={receive} isSending={send !== null} isMain={whoAmI?.role === "nobody"} />
+      {#if whoAmI?.role === "nobody" && !receive && !requestCode}
+        <Card isStrip>
+          <h2>Send</h2>
+          <p>You need an invite to send. If this is your server, <a href="/sign-in">sign in</a>.</p>
+        </Card>
+      {/if}
     </div>
-
-    {#if whoAmI?.role === "nobody" && !receive}
-      <Card isStrip>
-        <h2>Send</h2>
-        <p>You need an invite to send. If this is your server, <a href="/sign-in">sign in</a>.</p>
-      </Card>
-    {/if}
   {/if}
 </PageLayout>
 
@@ -89,6 +103,27 @@
 
   .isSmall {
     flex: none;
+  }
+
+  div:has(> div) {
+    gap: 0.75rem;
+
+    @media (width >= 56rem) {
+      gap: var(--space-medium);
+    }
+  }
+
+  /* The owner's start page also has a code for sending files to it. */
+  .isTwoColumns {
+    @media (width >= 56rem) {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    @media (width >= 70rem) {
+      grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    }
   }
 
   p {

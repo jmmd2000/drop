@@ -21,9 +21,11 @@ export class SendTransfer {
   confirmedCount = $state(0);
   private readonly runner = new TransferRunner(message => this.handleMessage(message));
 
-  constructor(items: PickedItem[]) {
+  /** Without a code, the server gives one to share. With one, the files go to the person who asked for them. */
+  constructor(items: PickedItem[], requestCode?: string) {
     this.items = items;
-    this.runner.post({ type: "send", siteURL: location.origin, items });
+    this.runner.keepScreenOn();
+    this.runner.post({ type: "send", siteURL: location.origin, items, requestCode });
   }
 
   /** Cancels the transfer. The stage changes once the other side has been told. */

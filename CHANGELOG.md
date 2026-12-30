@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.1] - 2026-12-30
+
+### Changed
+
+- The start page and the transfer screens fit on a phone without scrolling. More of a long list of files shows.
+
+### Fixed
+
+- Stats no longer draws an empty chart when no data was sent.
+
 ## [1.0.0] - 2026-12-30
 
 The first public release.
@@ -14,4 +24,5 @@ The first public release.
 - An Android app that takes files from the share menu.
 - The `drop` command for the terminal.
 
+[1.0.1]: https://github.com/jmmd2000/drop/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/jmmd2000/drop/releases/tag/v1.0.0

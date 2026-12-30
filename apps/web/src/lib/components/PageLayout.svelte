@@ -7,17 +7,19 @@
   interface Props {
     /** What the browser's tab says before the name of the site. The home page needs nothing. */
     title?: string;
+    /** The page is as high as a phone's screen, and only a list in it scrolls. */
+    fitsPhone?: boolean;
     children: Snippet;
   }
 
-  const { title, children }: Props = $props();
+  const { title, fitsPhone = false, children }: Props = $props();
 </script>
 
 <svelte:head>
   <title>{title ? `${title} | Drop` : "Drop"}</title>
 </svelte:head>
 
-<div class="layout">
+<div class={["layout", { fitsPhone }]}>
   <header>
     <a class="home" href="/"><Mark /><span>Drop</span></a>
     <nav>
@@ -42,6 +44,12 @@
     flex-direction: column;
     min-block-size: 100dvh;
 
+    @media (width < 56rem) and (height >= 34rem) {
+      &.fitsPhone {
+        block-size: 100dvh;
+      }
+    }
+
     /* A long list then scrolls in its own card. A low window scrolls the whole page. */
     @media (width >= 56rem) and (height >= 36rem) {
       block-size: 100dvh;
@@ -53,7 +61,7 @@
     flex: none;
     justify-content: space-between;
     align-items: center;
-    min-block-size: 3.75rem;
+    min-block-size: 3.25rem;
     padding-inline: 1.125rem;
 
     @media (width >= 56rem) {

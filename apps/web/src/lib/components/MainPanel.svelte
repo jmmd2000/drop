@@ -42,11 +42,15 @@
     display: flex;
     flex: 1;
     flex-direction: column;
-    min-block-size: 22rem;
+    min-block-size: 12rem;
     padding: var(--space-panel);
     border-radius: var(--radius-panel);
     background: var(--colour-panel);
     transition: background-color 300ms;
+
+    @media (width >= 56rem) {
+      min-block-size: 22rem;
+    }
 
     & > :global(*) {
       position: relative;
@@ -63,7 +67,8 @@
 
   h1,
   h2 {
-    max-inline-size: 9em;
+    /* Keeps clear of the mark. */
+    max-inline-size: 6.2em;
   }
 
   .detail {

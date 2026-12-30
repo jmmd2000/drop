@@ -43,10 +43,10 @@
     --mark-filled: var(--colour-panel-mark-filled);
 
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: var(--space-medium);
-    align-items: start;
-    padding: var(--space-panel);
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+    align-items: center;
+    padding: 0.875rem var(--space-panel);
     border-radius: var(--radius-panel);
     background: var(--colour-panel);
     transition: background-color 300ms;
@@ -54,6 +54,8 @@
     @media (width >= 56rem) {
       display: flex;
       flex-direction: column;
+      align-items: start;
+      padding: var(--space-panel);
       overflow-y: auto;
     }
   }
@@ -66,12 +68,27 @@
     background: var(--colour-panel-stopped);
   }
 
+  h1 {
+    @media (width < 56rem) {
+      font-size: 1.5rem;
+    }
+  }
+
   .today {
-    grid-row: 2;
-    grid-column: 1;
+    grid-row: 1;
+    grid-column: 2;
     min-block-size: 1lh;
+    font-size: var(--text-small);
     font-weight: 500;
+    line-height: 1.3;
+    text-align: end;
     text-wrap: balance;
+
+    @media (width >= 56rem) {
+      font-size: inherit;
+      line-height: inherit;
+      text-align: start;
+    }
 
     @media (width >= 56rem) and (height < 42rem) {
       margin-block-start: auto;
@@ -79,9 +96,9 @@
   }
 
   .mark {
-    grid-row: 1 / span 2;
-    grid-column: 2;
-    block-size: 4rem;
+    grid-row: 1;
+    grid-column: 3;
+    block-size: 2.25rem;
     aspect-ratio: 16 / 18;
 
     @media (width >= 56rem) {
@@ -101,7 +118,7 @@
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 0.25rem;
-    margin: var(--space-medium) -0.5rem -0.5rem;
+    margin: 0.625rem -0.625rem -0.25rem;
 
     @media (width >= 56rem) {
       flex-direction: column;

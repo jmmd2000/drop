@@ -35,10 +35,9 @@
 
   .share {
     display: flex;
-    flex-wrap: wrap;
     align-items: flex-end;
     gap: var(--space-medium);
-    margin-block-start: var(--space-large);
+    margin-block-start: 1.25rem;
 
     & > div {
       display: grid;

@@ -87,7 +87,7 @@
   });
 </script>
 
-<PageLayout {title}>
+<PageLayout {title} fitsPhone>
   <h1 class="visually-hidden">Drop</h1>
   {#if !isSecureContext}
     <!-- Browsers only allow encryption on a secure address. -->

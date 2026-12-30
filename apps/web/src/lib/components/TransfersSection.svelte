@@ -12,7 +12,7 @@
   }
 </script>
 
-<SectionHeading title="Transfers">
+<SectionHeading title="Transfers" isNamedAbove>
   {#if transferControls.status}
     <Switch label="Pause new transfers" isOn={transferControls.status.isPaused} onchange={pause} />
   {/if}

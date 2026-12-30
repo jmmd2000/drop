@@ -62,7 +62,7 @@
   </section>
 {/snippet}
 
-<SectionHeading title="Stats"><RangePicker {range} onpick={pick} /></SectionHeading>
+<SectionHeading title="Stats" isNamedAbove><RangePicker {range} onpick={pick} /></SectionHeading>
 <div class="content">
   {#if hasFailed}
     <LoadFailure message="The stats can't be loaded." onretry={load} />
@@ -73,15 +73,17 @@
       <strong>{formatShortBytes(totalBytes)}</strong>
       sent{shown.stats.averageBytesPerSecond === null ? "" : `, at ${formatShortBytes(shown.stats.averageBytesPerSecond)}/s on average`}
     </p>
-    {#key shown.range}
-      {#if shown.range === 365}
-        <BarChart label="Data sent each month" bars={barsByMonth(shown.stats.days)} labelEvery={1} labelEveryWhenNarrow={3} />
-      {:else if shown.range === 30}
-        <BarChart label="Data sent each day" bars={barsByDay(shown.stats.days)} labelEvery={5} labelEveryWhenNarrow={10} />
-      {:else}
-        <BarChart label="Data sent each day" bars={barsByDay(shown.stats.days)} labelEvery={1} labelEveryWhenNarrow={2} />
-      {/if}
-    {/key}
+    {#if totalBytes > 0}
+      {#key shown.range}
+        {#if shown.range === 365}
+          <BarChart label="Data sent each month" bars={barsByMonth(shown.stats.days)} labelEvery={1} labelEveryWhenNarrow={3} />
+        {:else if shown.range === 30}
+          <BarChart label="Data sent each day" bars={barsByDay(shown.stats.days)} labelEvery={5} labelEveryWhenNarrow={10} />
+        {:else}
+          <BarChart label="Data sent each day" bars={barsByDay(shown.stats.days)} labelEvery={1} labelEveryWhenNarrow={2} />
+        {/if}
+      {/key}
+    {/if}
     <div class="counts">
       {@render counts("Transfers", TRANSFERS, shown.stats)}
       {@render counts("Never started", NEVER_STARTED, shown.stats)}

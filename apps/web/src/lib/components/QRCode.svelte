@@ -22,7 +22,7 @@
 <style>
   svg {
     flex: none;
-    inline-size: 10.5rem;
+    inline-size: 9rem;
     border-radius: 14px;
     shape-rendering: crispEdges;
 

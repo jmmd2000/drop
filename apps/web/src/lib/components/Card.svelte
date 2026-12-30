@@ -23,7 +23,14 @@
   }
 
   .isStrip {
-    gap: 0.75rem;
+    gap: 0.625rem;
+
+    :global(h2) {
+      @media (width < 56rem) {
+        font-size: 1.5rem;
+        letter-spacing: -0.02em;
+      }
+    }
 
     @media (width >= 56rem) {
       flex-direction: row;

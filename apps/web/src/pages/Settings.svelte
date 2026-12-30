@@ -52,7 +52,7 @@
           {#if isOwner && current}<current.Section />{/if}
         </div>
       </Card>
-      <p>{build}</p>
+      {#if current?.address === "/settings"}<p>{build}</p>{/if}
     </div>
   {/if}
 </PageLayout>

@@ -8,12 +8,6 @@ Drop sends files from one device to another with a short code. The sending devic
 
 ![Drop's start page, with a code for sending files to this computer](docs/start-page.png)
 
-**Warning:** Do not use Drop where a mistake can cause harm to a person. Nobody has audited it. The key exchange follows a published standard, but I wrote its code and the rest of Drop myself. I have not tested Drop on a real iPhone.
-
-## Other tools
-
-[croc](https://github.com/schollz/croc) and [magic-wormhole](https://github.com/magic-wormhole/magic-wormhole) also send files with a short code. More people have examined their code. They run in a terminal. Drop also runs in a browser, so you and the person you send to do not need to install it.
-
 ## Features
 
 - Share a code such as `75-rib-security`, a link or a QR code.

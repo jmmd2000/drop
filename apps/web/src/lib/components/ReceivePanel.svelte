@@ -209,14 +209,17 @@
     <MainPanel headingLevel={2} title="Receive" markPlace="top">{@render codeForm()}</MainPanel>
   {:else}
     <Card isStrip={!canAsk || !isWide.current}>
-      <h2>Receive</h2>
+      <div class="heading">
+        <h2>Receive</h2>
+        {#if canAskNow && !isWide.current}
+          <Button variant="secondary" onclick={ask}>Show a code</Button>
+        {/if}
+      </div>
       {#if standing?.code}
         <div class="standing">
           <QRCode text="{location.origin}/#{standing.code}" label="QR code for sending files here" />
           <p>Scan this or type <strong>{standing.code}</strong> on your phone to send files here</p>
         </div>
-      {:else if canAskNow && !isWide.current}
-        <div><Button variant="secondary" onclick={ask}>Show a code</Button></div>
       {/if}
       {@render codeForm()}
     </Card>
@@ -247,6 +250,13 @@
 
   .isLarge > :global(div) {
     flex: 1;
+  }
+
+  .heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-medium);
   }
 
   .standing {

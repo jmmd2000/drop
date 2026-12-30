@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import jsQR from "jsqr";
@@ -81,7 +81,7 @@ test("the screen stays on during a transfer, and not after it", async ({ ownerPa
   expect(await heldLocks()).toBe(0);
 });
 
-test("files can be dropped on the page, and a folder or too many files are refused before a code is made", async ({ ownerPage }) => {
+test("files can be dropped on the page, and too many files are refused before a code is made", async ({ ownerPage }) => {
   await ownerPage.goto("/");
   await expect(ownerPage.getByLabel("Choose files")).toBeAttached();
 
@@ -151,4 +151,23 @@ test("a receiver that freezes is reported, and so is one that disconnects", asyn
 
   commandLine.kill();
   await expect(ownerPage.getByText("The other device disconnected. Start again with a new code.", { exact: true })).toBeVisible();
+});
+
+test("a folder arrives as one zip with everything in it", async ({ ownerPage, commandLine }) => {
+  const folder = path.join(commandLine.folder, "Photos");
+  const photo = randomBytes(700_000);
+  await mkdir(path.join(folder, "2026"), { recursive: true });
+  await writeFile(path.join(folder, "a.txt"), "hello");
+  await writeFile(path.join(folder, "2026", "photo.bin"), photo);
+
+  await ownerPage.goto("/");
+  await ownerPage.getByLabel("Choose a folder").setInputFiles(folder);
+  await expect(ownerPage.getByRole("listitem")).toContainText("Photos.zip");
+  commandLine.run(["receive", await ownerPage.getByText(CODE_PATTERN).innerText(), "--yes"]);
+  expect(await commandLine.waitForExit()).toBe(0);
+
+  const zip = await readFile(path.join(commandLine.folder, "Photos.zip"));
+  expect(zip.includes("Photos/a.txt")).toBe(true);
+  expect(zip.includes("Photos/2026/photo.bin")).toBe(true);
+  expect(zip.includes(photo)).toBe(true);
 });

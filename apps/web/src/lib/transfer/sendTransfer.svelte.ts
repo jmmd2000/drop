@@ -1,5 +1,6 @@
 import type { Progress, TransferEvent } from "@drop/protocol/client";
 import type { Failure, MessageFromWorker } from "./messages";
+import type { PickedItem } from "./pickedFiles";
 import { TransferRunner } from "./transferRunner";
 
 /** Where a send is. Each stage holds only what the page shows in it. */
@@ -14,15 +15,15 @@ export type SendStage =
 
 /** One send, as the page sees it. The work happens in a worker. */
 export class SendTransfer {
-  readonly files: File[];
+  readonly items: PickedItem[];
   stage = $state.raw<SendStage>({ name: "connecting" });
   /** How many files, from the first one, the receiver has whole. */
   confirmedCount = $state(0);
   private readonly runner = new TransferRunner(message => this.handleMessage(message));
 
-  constructor(files: File[]) {
-    this.files = files;
-    this.runner.post({ type: "send", siteURL: location.origin, files });
+  constructor(items: PickedItem[]) {
+    this.items = items;
+    this.runner.post({ type: "send", siteURL: location.origin, items });
   }
 
   /** Cancels the transfer. The stage changes once the other side has been told. */

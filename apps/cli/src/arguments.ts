@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 export const USAGE = `Usage:
   drop login --server <site>
   drop logout [--everywhere]
-  drop send <file> [<file> ...]
+  drop send <file or folder> [...]
   drop receive <code or link>
 
 Options:

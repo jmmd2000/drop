@@ -1,8 +1,8 @@
-import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { createFileSink } from "./localFiles";
+import { createFileSink, openSource } from "./localFiles";
 
 let folder: string;
 
@@ -52,4 +52,26 @@ test("leaves nothing behind when it's discarded", async () => {
   await sink.write(new Uint8Array(3));
   await sink.discard();
   await expect(readdir(folder)).resolves.toEqual([]);
+});
+
+test("a folder is sent as one zip, without the links in it", async () => {
+  const outside = path.join(folder, "outside.txt");
+  await writeFile(outside, "secret");
+  const photos = path.join(folder, "Photos");
+  await mkdir(path.join(photos, "2026"), { recursive: true });
+  await writeFile(path.join(photos, "a.txt"), "first");
+  await writeFile(path.join(photos, "2026", "b.txt"), "second");
+  await symlink(outside, path.join(photos, "link.txt"));
+  await symlink(folder, path.join(photos, "up"));
+
+  const source = await openSource(photos);
+  expect(source.name).toBe("Photos.zip");
+  const pieces: Uint8Array[] = [];
+  for await (const piece of source.read()) pieces.push(piece);
+  const zip = Buffer.concat(pieces);
+  expect(zip.length).toBe(source.size);
+  expect(zip.includes("Photos/a.txt")).toBe(true);
+  expect(zip.includes("Photos/2026/b.txt")).toBe(true);
+  expect(zip.includes("link.txt")).toBe(false);
+  expect(zip.includes("secret")).toBe(false);
 });

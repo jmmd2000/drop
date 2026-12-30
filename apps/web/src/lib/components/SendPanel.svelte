@@ -30,7 +30,7 @@
   let { transfer = $bindable(), detail, maxBytes, blockedReason, ignoresDrops, onend }: Props = $props();
 
   const stage = $derived(transfer?.stage ?? null);
-  const files = $derived(transfer?.files ?? []);
+  const items = $derived(transfer?.items ?? []);
   const link = $derived(stage?.name === "waiting" ? `${location.origin}/#${stage.code}` : "");
   const isPeerQuiet = $derived(stage?.name === "sending" && stage.isPeerQuiet);
   const isOver = $derived(stage?.name === "finished" || stage?.name === "failed");
@@ -78,8 +78,8 @@
       isStopped={stage.name === "failed" || isPeerQuiet}
       share={stage.name === "sending" ? progressShare(stage.progress) : null}
       showsCode={stage.name === "waiting"}
-      {files}
-      sentFiles={files}
+      files={items}
+      sentFiles={items.map(item => (item instanceof File ? item : undefined))}
       confirmedCount={transfer.confirmedCount}
     >
       {#if stage.name === "waiting"}
@@ -97,7 +97,7 @@
 
       {#snippet actions()}
         {#if stage.name === "failed" && !blockedReason}
-          <Button onclick={() => (transfer = new SendTransfer(files))}>Send again</Button>
+          <Button onclick={() => (transfer = new SendTransfer(items))}>Send again</Button>
         {/if}
         {#if stage.name === "finished"}
           <Button onclick={startAgain}>Send more</Button>

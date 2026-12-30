@@ -20,7 +20,7 @@
     files: Pick<OfferedFile, "name" | "size">[];
     receivedFiles?: File[];
     saver?: FileSaver;
-    sentFiles?: File[];
+    sentFiles?: (File | undefined)[];
     confirmedCount?: number;
     children?: Snippet;
     actions: Snippet;

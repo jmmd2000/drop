@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { checkPickedFiles, readDroppedFiles, type PickedFiles } from "../transfer/pickedFiles";
+  import { checkPickedFiles, checkPickedFolder, readDrop, type Picked, type PickedItem } from "../transfer/pickedFiles";
   import MainPanel from "./MainPanel.svelte";
 
   interface Props {
@@ -8,7 +8,7 @@
     maxBytes?: number;
     /** Files that are dropped on the page do nothing. */
     ignoresDrops?: boolean;
-    onpick: (files: File[]) => void;
+    onpick: (items: PickedItem[]) => void;
   }
 
   const { detail, maxBytes = Infinity, ignoresDrops = false, onpick }: Props = $props();
@@ -16,18 +16,26 @@
   let problem = $state("");
   let isDraggedOver = $state(false);
 
-  function handle(picked: PickedFiles): void {
+  function handle(picked: Picked): void {
     if (picked.ok) {
-      onpick(picked.files);
+      onpick(picked.items);
     } else {
       problem = picked.problem;
     }
   }
 
+  /** Few phones can pick a folder, and nobody needs to there. */
+  const canPickFolder = "webkitdirectory" in HTMLInputElement.prototype && !matchMedia("(pointer: coarse)").matches;
+
   function pick(event: Event & { currentTarget: HTMLInputElement }): void {
     const files = Array.from(event.currentTarget.files ?? []);
     if (files.length > 0) handle(checkPickedFiles(files, maxBytes));
     // The same files can then be picked again, after a problem with them is fixed.
+    event.currentTarget.value = "";
+  }
+
+  function pickFolder(event: Event & { currentTarget: HTMLInputElement }): void {
+    handle(checkPickedFolder(Array.from(event.currentTarget.files ?? []), maxBytes));
     event.currentTarget.value = "";
   }
 
@@ -43,12 +51,12 @@
     if (!event.relatedTarget) isDraggedOver = false;
   }
 
-  function drop(event: DragEvent): void {
+  async function drop(event: DragEvent): Promise<void> {
     if (!event.dataTransfer?.types.includes("Files")) return;
     event.preventDefault();
     isDraggedOver = false;
     if (ignoresDrops) return;
-    handle(readDroppedFiles(event.dataTransfer, maxBytes));
+    handle(await readDrop(event.dataTransfer, maxBytes));
   }
 </script>
 
@@ -56,40 +64,65 @@
 
 <MainPanel headingLevel={2} title={isDraggedOver ? "Drop to send" : "Send"} detail={isDraggedOver ? undefined : detail} markFilled={isDraggedOver ? 1 : 0}>
   <p id="file-problem" class="problem" role="alert">{problem}</p>
-  <label class={{ isDraggedOver }}>
-    Choose files
-    <input type="file" multiple onchange={pick} aria-describedby="file-problem" />
-  </label>
+  <div class={{ isDraggedOver }}>
+    <label class="files">
+      Choose files
+      <input type="file" multiple onchange={pick} aria-describedby="file-problem" />
+    </label>
+    {#if canPickFolder}
+      <label class="folder">
+        Choose a folder
+        <input type="file" webkitdirectory onchange={pickFolder} aria-describedby="file-problem" />
+      </label>
+    {/if}
+  </div>
 </MainPanel>
 
 <style>
+  div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-small);
+    margin-block-start: auto;
+  }
+
+  .isDraggedOver {
+    visibility: hidden;
+  }
+
   label {
     display: grid;
     align-items: center;
-    align-self: start;
     min-block-size: var(--control-height);
-    margin-block-start: auto;
     padding-inline: 1.375rem;
+    border: 1px solid transparent;
     border-radius: var(--radius);
-    background: var(--colour-action);
-    color: var(--colour-on-action);
     font-weight: 600;
     cursor: pointer;
     transition: background-color 150ms;
-
-    &.isDraggedOver {
-      visibility: hidden;
-    }
 
     &:has(:focus-visible) {
       outline: 2px solid var(--colour-focus);
       outline-offset: 3px;
     }
+  }
 
-    @media (hover: hover) {
-      &:hover {
-        background: var(--colour-action-hover);
-      }
+  .files {
+    background: var(--colour-action);
+    color: var(--colour-on-action);
+  }
+
+  .folder {
+    border-color: var(--colour-border);
+  }
+
+  @media (hover: hover) {
+    .files:hover {
+      background: var(--colour-action-hover);
+    }
+
+    .folder:hover {
+      background: var(--colour-surface);
     }
   }
 

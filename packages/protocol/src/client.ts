@@ -12,6 +12,8 @@ export {
   type SignInRequest,
   type WhoAmI,
 } from "./format/api";
+export { readStream } from "./folders/readStream";
+export { checkFolderCanBeSent, createFolderSource, MAX_FOLDER_FILES, zipSize, type FolderFile } from "./folders/zipFolder";
 export { parseCode, type ParsedCode } from "./format/code";
 export { DropError, type DropErrorCode } from "./format/errors";
 export { CHUNK_BYTES } from "./format/frames";

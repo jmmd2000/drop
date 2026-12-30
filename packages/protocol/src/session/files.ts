@@ -48,6 +48,8 @@ export async function* readSource(file: FileSource): AsyncGenerator<Uint8Array> 
   try {
     yield* file.read();
   } catch (error) {
+    // Reading a folder can already say what is wrong.
+    if (error instanceof DropError) throw error;
     throw new DropError("readFailed", `${file.name} can't be read: ${describe(error)}`, { cause: error });
   }
 }

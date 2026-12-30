@@ -62,7 +62,7 @@
       </div>
     {:else if whoAmI?.role === "owner"}
       <div hidden={receive !== null}>
-        <SendPanel bind:transfer={send} detail={canDrop ? "Drop files anywhere on the page" : undefined} ignoresDrops={receive !== null} />
+        <SendPanel bind:transfer={send} detail={canDrop ? "Drop files or a folder anywhere on the page" : undefined} ignoresDrops={receive !== null} />
       </div>
     {/if}
 

@@ -1,6 +1,6 @@
 import { DropError, receiveOverRelay, sendOverRelay, type OfferedFile, type SinkFactory } from "@drop/protocol/client";
 import { createPrivateSink } from "../storage/privateStorage";
-import { createFileSource } from "./fileSource";
+import { createSource } from "./fileSource";
 import type { Failure, MessageFromWorker, MessageToWorker } from "./messages";
 
 /** Runs one transfer away from the page, so the page stays responsive while files are encrypted. */
@@ -39,7 +39,7 @@ self.addEventListener("message", ({ data: message }: MessageEvent<MessageToWorke
       void run(
         sendOverRelay({
           siteURL: message.siteURL,
-          files: message.files.map(createFileSource),
+          files: message.items.map(createSource),
           signal: controller.signal,
           onEvent: event => post({ type: "event", event }),
         }).then(() => true)

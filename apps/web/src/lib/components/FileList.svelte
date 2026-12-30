@@ -12,8 +12,8 @@
     receivedFiles?: File[];
     /** Saves the received files. */
     saver?: FileSaver;
-    /** The files that this device is sending. */
-    sentFiles?: File[];
+    /** The files that this device is sending, with a gap for each folder. */
+    sentFiles?: (File | undefined)[];
     /** How many files, from the start of the list, the other device has confirmed. */
     confirmedCount?: number;
   }

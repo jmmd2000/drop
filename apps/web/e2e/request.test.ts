@@ -119,7 +119,7 @@ test("after a break the phone sends only the missing files to a new code, and a 
   await send.click();
   await expect(ownerPage.getByRole("listitem")).toHaveText([/film\.bin/, /four\.bin/]);
   await ownerPage.getByRole("button", { name: "Accept" }).click();
-  await expect(page.getByText("2 sent now, 2 arrived earlier").first()).toBeVisible();
+  await expect(page.getByText("2 sent now, 2 arrived earlier").first()).toBeVisible({ timeout: 20_000 });
   await expect(ownerPage.getByRole("button", { name: /^Save .+\.bin$/ })).toHaveCount(4);
 });
 

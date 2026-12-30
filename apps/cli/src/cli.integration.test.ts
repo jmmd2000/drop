@@ -101,7 +101,7 @@ test("files cross whole, keep the files already there, and both sides print the 
   const hash = createHash("sha256").update(big).digest("hex");
   expect(sender.output).toContain(`${hash}  big.bin\n`);
   expect(receiver.output).toContain(`${hash}  big (2).bin\n`);
-}, 30_000);
+});
 
 // Node can't send Ctrl-C to another program on Windows. It ends the program at once.
 test.skipIf(process.platform === "win32")(
@@ -133,7 +133,7 @@ test("receive with no terminal stops before it uses up the code", async () => {
   const accepted = runDrop(receiveFolder, "receive", code, "--yes");
   await expect(accepted.waitForExit()).resolves.toBe(0);
   await expect(sender.waitForExit()).resolves.toBe(0);
-}, 30_000);
+});
 
 test("someone who isn't signed in sends to a request, and the code for one direction explains itself in the other", async () => {
   const strangerConfig = await mkdtemp(path.join(tmpdir(), "drop-config-"));
@@ -150,4 +150,4 @@ test("someone who isn't signed in sends to a request, and the code for one direc
   expect([await sender.waitForExit(), await asker.waitForExit()]).toEqual([0, 0]);
   await expect(readFile(path.join(receiveFolder, "a.txt"), "utf8")).resolves.toBe("hello");
   await rm(strangerConfig, { recursive: true });
-}, 30_000);
+});

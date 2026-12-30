@@ -4,6 +4,7 @@ import { DropError } from "../format/errors";
 import { offeredFilesSchema, type OfferedFile, type PeerMessage, type PeerMessageOf } from "../format/peerMessages";
 import { AsyncQueue } from "./asyncQueue";
 import { readSource, totalSize, type FileSource, type TransferEvent } from "./files";
+import { runLastStep } from "./lastStep";
 import { meetAsSender } from "./meeting";
 import { requireType, type PeerChannel } from "./peerChannel";
 import { ProgressMeter } from "./progressMeter";
@@ -57,7 +58,9 @@ class FileSender {
       for (const [fileNumber, file] of files.entries()) {
         await this.sendFile(file, fileNumber);
       }
-      await this.ask({ type: "done" }, "done");
+      await runLastStep(async () => {
+        await this.ask({ type: "done" }, "done");
+      });
     } finally {
       this.stallTimer.end();
       this.quietTimer.end();

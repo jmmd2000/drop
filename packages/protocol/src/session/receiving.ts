@@ -2,6 +2,7 @@ import { FileOpener } from "../crypto/fileChunks";
 import { DropError } from "../format/errors";
 import type { OfferedFile } from "../format/peerMessages";
 import { save, totalSize, type FileSink, type SinkFactory, type TransferEvent } from "./files";
+import { runLastStep } from "./lastStep";
 import { meetAsReceiver } from "./meeting";
 import type { PeerChannel } from "./peerChannel";
 import { ProgressMeter } from "./progressMeter";
@@ -31,15 +32,26 @@ class FileReceiver {
     this.quietTimer = new StallTimer(quietMs, () => onEvent({ type: "peerQuiet" }));
   }
 
-  /** Receives one file and confirms it. The file stays when only the confirmation fails. */
-  async receiveFile(file: OfferedFile, fileNumber: number, sink: FileSink): Promise<void> {
-    const hash = await this.keepFile(file, fileNumber, sink);
-    this.onEvent({ type: "fileFinished", fileNumber, hash });
-    await this.channel.send({ type: "fileReceived", fileNumber, hash });
+  /** Receives the files into sinks. A file stays when only its confirmation fails. */
+  async receiveAll(files: OfferedFile[], createSink: SinkFactory): Promise<void> {
+    for (const [fileNumber, file] of files.entries()) {
+      const sink = await save(file, () => createSink(file, fileNumber));
+      const hash = await this.keepFile(file, fileNumber, sink);
+      this.onEvent({ type: "fileFinished", fileNumber, hash });
+
+      const confirm = () => this.channel.send({ type: "fileReceived", fileNumber, hash });
+      if (fileNumber < files.length - 1) {
+        await confirm();
+      } else {
+        await runLastStep(async () => {
+          await confirm();
+          await this.answerDone();
+        });
+      }
+    }
   }
 
-  /** Answers the sender's last message. */
-  async finish(): Promise<void> {
+  private async answerDone(): Promise<void> {
     await this.waitForSender(this.channel.expect("done"));
     await this.channel.send({ type: "done" });
   }
@@ -107,12 +119,7 @@ export async function receiveFiles(options: ReceiveOptions): Promise<boolean> {
     await channel.send({ type: "accept" });
     onEvent({ type: "accepted" });
 
-    const receiver = new FileReceiver(channel, files, quietMs, onEvent);
-    for (const [fileNumber, file] of files.entries()) {
-      const sink = await save(file, () => createSink(file, fileNumber));
-      await receiver.receiveFile(file, fileNumber, sink);
-    }
-    await receiver.finish();
+    await new FileReceiver(channel, files, quietMs, onEvent).receiveAll(files, createSink);
     return true;
   });
 }

@@ -60,6 +60,17 @@
   /** A link that opens on a finished send takes its place. */
   const isSendOnPage = $derived(send ? send.stage.name !== "finished" : requestCode !== null);
 
+  /** A code that waits for the person to say if a broken send goes there. */
+  let linkedCode = $state<string | null>(null);
+
+  /** A link that opens on a broken send sends what is missing. Files that were for a code from this page can be for someone else, so that asks first. */
+  function openLinkDuringSend(code: string): boolean {
+    if (send?.stage.name !== "failed" || send.missing.length + send.arrived.length === 0) return false;
+    if (send.requestCode === undefined) linkedCode = code;
+    else send.sendRest(code);
+    return true;
+  }
+
   function closeSend(): void {
     send = null;
     requestCode = null;
@@ -116,6 +127,7 @@
         <div hidden={receive !== null}>
           <SendPanel
             bind:job={send}
+            bind:linkedCode
             readyItems={sharedItems}
             onreadyend={() => (sharedItems = null)}
             detail={describeInvite(whoAmI.invite)}
@@ -135,6 +147,7 @@
         <div hidden={receive !== null}>
           <SendPanel
             bind:job={send}
+            bind:linkedCode
             readyItems={sharedItems}
             onreadyend={() => (sharedItems = null)}
             detail={canDrop ? "Drop files or a folder anywhere on the page" : undefined}
@@ -148,6 +161,7 @@
           bind:transfer={receive}
           bind:showsKeptFiles
           isSending={isSendOnPage}
+          onlinkduringsend={openLinkDuringSend}
           onlink={closeSend}
           isMain={whoAmI?.role === "nobody"}
           canAsk={whoAmI?.role === "owner" && !isPaused && !sharedItems}

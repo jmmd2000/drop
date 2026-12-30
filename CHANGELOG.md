@@ -1,11 +1,12 @@
 # Changelog
 
-## [1.2.0] - Unreleased
+## [1.3.0] - 2026-12-30
 
 ### Added
 
 - Received files stay on the page while more files arrive, until you clear them. After a transfer breaks, you can type a new code under the files that arrived.
 - After a transfer breaks, one press makes a code for only the files that did not arrive. A file that cannot be read is named, and the others go without it.
+- A phone that scanned a code keeps its files after a break. It can send the missing ones to a new code from the other device.
 - Files that you saved can be cleared to make space for new ones.
 - The browser asks before you close a page that has files you did not save.
 
@@ -13,8 +14,6 @@
 
 - A transfer counts as finished when the connection breaks after the last file has arrived.
 - A code link opens on a page where the last transfer has ended.
-
-## [1.0.2] - 2026-12-30
 
 ### Fixed
 
@@ -44,6 +43,6 @@ The first public release.
 - An Android app that takes files from the share menu.
 - The `drop` command for the terminal.
 
-[1.0.2]: https://github.com/jmmd2000/drop/compare/v1.0.1...v1.0.2
+[1.3.0]: https://github.com/jmmd2000/drop/compare/v1.0.1...v1.3.0
 [1.0.1]: https://github.com/jmmd2000/drop/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/jmmd2000/drop/releases/tag/v1.0.0

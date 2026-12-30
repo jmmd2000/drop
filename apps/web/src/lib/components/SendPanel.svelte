@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { describeCodeProblem } from "../transfer/codeProblems";
   import { describeArrived } from "../transfer/countFiles";
   import { messageForFailure, PEER_QUIET } from "../transfer/failureMessages";
   import type { Failure } from "../transfer/messages";
@@ -11,6 +12,7 @@
   import FilePicker from "./FilePicker.svelte";
   import MainPanel from "./MainPanel.svelte";
   import StageAnnouncement from "./StageAnnouncement.svelte";
+  import TextField from "./TextField.svelte";
   import TransferProgress from "./TransferProgress.svelte";
   import TransferStage from "./TransferStage.svelte";
 
@@ -23,6 +25,8 @@
     job: SendJob | null;
     /** The code of someone who asked for files. They get the files, and no new code is made. */
     requestCode?: string;
+    /** A code that a link opened with, on a send that broke. The person decides if the files go there. */
+    linkedCode?: string | null;
     /** Called when nothing more can be sent to them. */
     onrequestend?: () => void;
     /** Shown under the heading before a send. */
@@ -37,13 +41,56 @@
     onend?: () => void;
   }
 
-  let { readyItems = null, onreadyend, job = $bindable(), requestCode, onrequestend, detail, maxBytes, blockedReason, ignoresDrops, onend }: Props = $props();
+  let { readyItems = null, onreadyend, job = $bindable(), requestCode, linkedCode = $bindable(null), onrequestend, detail, maxBytes, blockedReason, ignoresDrops, onend }: Props = $props();
 
   const stage = $derived(job?.stage ?? null);
   const isPeerQuiet = $derived(stage?.name === "sending" && stage.isPeerQuiet);
   const arrivedCount = $derived(job?.arrived.length ?? 0);
   const hasPartlyArrived = $derived(stage?.name === "failed" && arrivedCount > 0);
   const canSend = $derived(job !== null && !blockedReason && !requestCode);
+  /** The other device makes the codes, so this one needs a new code from it. */
+  const needsCode = $derived(requestCode !== undefined && stage?.name === "failed" && job?.canTryAgain === true && job.missing.length + arrivedCount > 0);
+
+  let code = $state("");
+  let codeProblem = $state<string | null>(null);
+
+  function sendWithCode(send: (code: string) => void): void {
+    codeProblem = describeCodeProblem(code);
+    if (codeProblem) return;
+    send(code);
+    code = "";
+  }
+
+  function sendAll(): void {
+    if (needsCode) sendWithCode(typedCode => job?.sendAll(typedCode));
+    else job?.sendAll();
+  }
+
+  function submitCode(event: SubmitEvent): void {
+    event.preventDefault();
+    sendWithCode(typedCode => job?.sendRest(typedCode));
+  }
+
+  const codeLabel = $derived.by(() => {
+    const count = job?.missing.length ?? 0;
+    if (arrivedCount === 0 || count === 0) return "New code";
+    const group = job?.badFile ? "other" : "missing";
+    return count === 1 ? `Code for the ${group} file` : `Code for the ${group} ${count}`;
+  });
+
+  /** The files were for whoever had this page's code, and that can be someone else. */
+  const linkQuestion = $derived.by(() => {
+    if (!linkedCode || !job) return null;
+    const count = job.missing.length;
+    if (arrivedCount === 0 || count === 0) return "Send these files to the other device?";
+    return count === 1 ? "Send the missing file to the other device?" : `Send the missing ${count} to the other device?`;
+  });
+
+  function sendToLink(): void {
+    if (!linkedCode || !job) return;
+    job.sendRest(linkedCode);
+    linkedCode = null;
+  }
 
   let section: HTMLElement;
 
@@ -94,7 +141,7 @@
     return count === 1 ? "Send the missing file" : `Send the missing ${count}`;
   });
   const allLabel = $derived.by(() => {
-    if (!canSend || !job) return null;
+    if (!job || (!canSend && !needsCode)) return null;
     const isUseful = job.stage.name === "finished" ? job.isResumed : job.canTryAgain && !job.badFile && arrivedCount > 0;
     if (!isUseful) return null;
     return job.readable.length === 1 ? "Send it again" : `Send all ${job.readable.length}`;
@@ -102,10 +149,11 @@
 
   const title = $derived.by(() => {
     if (!stage) return undefined;
+    if (linkQuestion) return linkQuestion;
     if (hasPartlyArrived) return describeArrived(arrivedCount, job?.items.length ?? 0);
     return isPeerQuiet ? PEER_QUIET.title : STATUS[stage.name];
   });
-  const stageDetail = $derived(stage ? describeStage(stage) : undefined);
+  const stageDetail = $derived(stage && !linkQuestion ? describeStage(stage) : undefined);
 
   function sendReady(): void {
     if (!readyItems) return;
@@ -132,28 +180,40 @@
       showsCode={stage.name === "waiting"}
       isCodeForTyping={job.isResumed}
       rows={job.rows}
-      showsMissing={hasPartlyArrived}
+      showsMissing={hasPartlyArrived && !linkQuestion}
+      hasForm={needsCode}
     >
       {#if stage.name === "waiting"}
         <CodeToShare code={stage.code} expiresAt={stage.expiresAt} isForTyping={job.isResumed} />
       {:else if stage.name === "sending"}
         <TransferProgress label="Sending" progress={stage.progress} isMoving={!isPeerQuiet} />
+      {:else if needsCode}
+        <form onsubmit={submitCode}>
+          <TextField label={codeLabel} bind:value={code} error={codeProblem} placeholder="75-rib-security" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="send">
+            <Button type="submit">Send</Button>
+          </TextField>
+        </form>
       {/if}
 
       {#snippet actions()}
-        {#if missingLabel}
-          <Button onclick={() => job?.sendMissing()}>{missingLabel}</Button>
-        {/if}
-        {#if stage.name === "finished"}
-          <Button onclick={startAgain}>{requestCode ? "Close" : "Send more"}</Button>
-        {/if}
-        {#if allLabel}
-          <Button variant={missingLabel || stage.name === "finished" ? "secondary" : "primary"} onclick={() => job?.sendAll()}>{allLabel}</Button>
-        {/if}
-        {#if stage.name === "failed"}
-          <Button variant="secondary" onclick={startAgain}>{requestCode ? "Close" : "Send others"}</Button>
-        {:else if stage.name !== "finished"}
-          <Button variant="secondary" onclick={() => job?.cancel()}>Cancel</Button>
+        {#if linkQuestion}
+          <Button onclick={sendToLink}>Send</Button>
+          <Button variant="secondary" onclick={() => (linkedCode = null)}>Cancel</Button>
+        {:else}
+          {#if missingLabel}
+            <Button onclick={() => job?.sendMissing()}>{missingLabel}</Button>
+          {/if}
+          {#if stage.name === "finished"}
+            <Button onclick={startAgain}>{requestCode ? "Close" : "Send more"}</Button>
+          {/if}
+          {#if allLabel}
+            <Button variant={missingLabel || needsCode || stage.name === "finished" ? "secondary" : "primary"} onclick={sendAll}>{allLabel}</Button>
+          {/if}
+          {#if stage.name === "failed"}
+            <Button variant="secondary" onclick={startAgain}>{requestCode ? "Close" : "Send others"}</Button>
+          {:else if stage.name !== "finished"}
+            <Button variant="secondary" onclick={() => job?.cancel()}>Cancel</Button>
+          {/if}
         {/if}
       {/snippet}
     </TransferStage>
@@ -179,6 +239,12 @@
 </section>
 
 <style>
+  form {
+    inline-size: 100%;
+    max-inline-size: 30rem;
+    margin-block-start: auto;
+  }
+
   section {
     display: flex;
     flex: 1;

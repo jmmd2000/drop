@@ -19,7 +19,8 @@ const FINAL_FAILURES: ReadonlySet<DropErrorCode> = new Set<DropErrorCode>([
 /** Files that someone picked together. Sending them can take more than one try, and each try is a transfer. */
 export class SendJob {
   readonly items: PickedItem[];
-  private readonly requestCode: string | undefined;
+  /** The code of the person who asked for the files, in this try. Undefined when this page made its own code. */
+  requestCode = $state.raw<string>();
   private transfer = $state.raw() as SendTransfer;
   /** What the other device had before this try. */
   private arrivedEarlier = $state.raw<PickedItem[]>([]);
@@ -29,8 +30,7 @@ export class SendJob {
   /** With the code of someone who asked for files, the files go to them. Without one, the server gives a code to share. */
   constructor(items: PickedItem[], requestCode?: string) {
     this.items = items;
-    this.requestCode = requestCode;
-    this.start(items);
+    this.start(items, requestCode);
   }
 
   get stage(): SendStage {
@@ -77,23 +77,31 @@ export class SendJob {
     })
   );
 
-  sendMissing(): void {
+  /** Sends what has not arrived. A code sends it to the person who made that code. */
+  sendMissing(requestCode?: string): void {
     if (this.badFile) this.unreadable = [...this.unreadable, this.badFile];
     this.arrivedEarlier = this.arrived;
-    this.start(this.missing);
+    this.start(this.missing, requestCode);
+  }
+
+  /** Sends what is missing. When only the end went wrong, that is nothing, and every file goes. */
+  sendRest(requestCode: string): void {
+    if (this.missing.length > 0) this.sendMissing(requestCode);
+    else this.sendAll(requestCode);
   }
 
   /** Sends every file again, for someone who no longer has the ones that arrived. */
-  sendAll(): void {
+  sendAll(requestCode?: string): void {
     this.arrivedEarlier = [];
-    this.start(this.readable);
+    this.start(this.readable, requestCode);
   }
 
   cancel(): void {
     this.transfer.cancel();
   }
 
-  private start(items: PickedItem[]): void {
-    this.transfer = new SendTransfer(items, this.requestCode);
+  private start(items: PickedItem[], requestCode: string | undefined): void {
+    this.requestCode = requestCode;
+    this.transfer = new SendTransfer(items, requestCode);
   }
 }

@@ -125,7 +125,7 @@ test("a file that is already complete can be saved after a later one fails", asy
   await expect(page.getByRole("button", { name: "Save first.bin" })).toBeVisible();
   commandLine.interrupt();
 
-  await expect(panel.stage).toHaveText("Not received");
+  await expect(panel.stage).toHaveText("1 of 2 arrived");
   await expect(page.getByText("The other person cancelled.", { exact: true })).toBeVisible();
   expect((await panel.save("first.bin")).equals(first)).toBe(true);
   await expect(page.getByRole("button", { name: "Save second.bin" })).toHaveCount(0);
@@ -184,7 +184,7 @@ test("after a break the files that arrived stay, and the missing ones leave the 
   await panel.press("Accept");
   await expect(page.getByRole("button", { name: "Save first.bin" })).toBeVisible();
   commandLine.interrupt();
-  await expect(panel.stage).toHaveText("Not received");
+  await expect(panel.stage).toHaveText("1 of 2 arrived");
 
   await panel.enterCode(await sendFromCommandLine(commandLine, { "third.bin": first }));
   await panel.press("Decline");

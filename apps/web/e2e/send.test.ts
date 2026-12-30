@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readFile, writeFile, truncate } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile, truncate } from "node:fs/promises";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
+import type { CommandLine } from "./commandLine";
 import { SITE_URL } from "./site";
 import { dropFiles, expect, test } from "./test";
 
@@ -158,6 +159,57 @@ test("a receiver that freezes is reported, and so is one that disconnects", asyn
 
   commandLine.kill();
   await expect(ownerPage.getByText("The other device disconnected. Start again with a new code.", { exact: true })).toBeVisible();
+});
+
+/** Has two small files arrive and breaks off in the third, with a fourth to go. */
+async function breakInThirdFile(ownerPage: Page, commandLine: CommandLine): Promise<void> {
+  const filePaths = ["one.txt", "two.txt", "large.bin", "four.txt"].map(name => path.join(commandLine.folder, name));
+  for (const filePath of filePaths) await writeFile(filePath, path.basename(filePath));
+  // An empty file of this size takes no space, so tests that run at the same time aren't slowed down.
+  await truncate(path.join(commandLine.folder, "large.bin"), 80_000_000);
+  commandLine.run(["receive", await pickFiles(ownerPage, filePaths), "--yes"]);
+  await expect(ownerPage.getByText(/ of 80\.0 MB/)).toBeVisible();
+  commandLine.kill();
+  await expect(sendStage(ownerPage)).toHaveText("2 of 4 arrived");
+}
+
+test("after a break only the missing files go, and the code for them is for typing", async ({ ownerPage, commandLine }) => {
+  await breakInThirdFile(ownerPage, commandLine);
+  await ownerPage.getByRole("button", { name: "Send the missing 2" }).click();
+  const code = await ownerPage.getByText(CODE_PATTERN).innerText();
+  await expect(ownerPage.getByRole("img", { name: "QR code" })).toHaveCount(0);
+  await expect(ownerPage.getByRole("button", { name: "Copy link" })).toHaveCount(0);
+
+  commandLine.run(["receive", code, "--yes"]);
+  await expect(sendStage(ownerPage)).toHaveText("Sent", { timeout: 20_000 });
+  await expect(ownerPage.getByText("2 sent now, 2 arrived earlier").first()).toBeVisible();
+  expect(await commandLine.waitForExit()).toBe(0);
+  expect(commandLine.output.trim().split("\n")).toEqual([expect.stringContaining("large (2).bin"), expect.stringContaining("four (2).txt")]);
+
+  await ownerPage.getByRole("button", { name: "Send all 4" }).click();
+  await expect(ownerPage.getByRole("img", { name: "QR code" })).toBeVisible();
+});
+
+test("a second break keeps what arrived in both tries", async ({ ownerPage, commandLine }) => {
+  await breakInThirdFile(ownerPage, commandLine);
+  await ownerPage.getByRole("button", { name: "Send the missing 2" }).click();
+  await ownerPage.getByRole("button", { name: "Cancel" }).click();
+  await expect(sendStage(ownerPage)).toHaveText("2 of 4 arrived");
+  await expect(ownerPage.getByRole("button", { name: "Send the missing 2" })).toBeVisible();
+});
+
+test("a file that changed is named, and the ones after it go without it", async ({ ownerPage, commandLine }) => {
+  const filePaths = ["one.txt", "changed.txt", "three.txt"].map(name => path.join(commandLine.folder, name));
+  for (const filePath of filePaths) await writeFile(filePath, "hello");
+  const code = await pickFiles(ownerPage, filePaths);
+  await rm(path.join(commandLine.folder, "changed.txt"));
+  commandLine.run(["receive", code, "--yes"]);
+  await expect(sendStage(ownerPage)).toHaveText("1 of 3 arrived");
+  await expect(ownerPage.getByText(/^changed\.txt (can't be read|changed after you picked it)\.$/).first()).toBeVisible();
+
+  await ownerPage.getByRole("button", { name: "Send the other file" }).click();
+  commandLine.run(["receive", await ownerPage.getByText(CODE_PATTERN).innerText(), "--yes"]);
+  await expect(ownerPage.getByText("1 sent now, 1 arrived earlier, 1 left out").first()).toBeVisible();
 });
 
 test("a folder arrives as one zip with everything in it", async ({ ownerPage, commandLine }) => {

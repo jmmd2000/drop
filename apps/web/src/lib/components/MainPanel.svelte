@@ -11,19 +11,21 @@
     /** Something ended or is in the way, so the panel loses its colour. */
     isStopped?: boolean;
     /** Where the mark goes when there is little width. None leaves it out at every width. */
-    markPlace?: "bottom" | "aboveButtons" | "aboveForm" | "top" | "none";
+    markPlace?: "bottom" | "aboveButtons" | "aboveForm" | "top" | "wideOnly" | "none";
     /** How much of the mark is filled, from 0 to 1. */
     markFilled?: number;
     isTicked?: boolean;
+    /** Splits the mark into a slice for each file, with whether it has arrived. */
+    markSlices?: boolean[];
     children?: Snippet;
   }
 
-  const { title, isTitleHidden = false, detail, headingLevel = 1, isStopped = false, markPlace = "bottom", markFilled = 0, isTicked = false, children }: Props = $props();
+  const { title, isTitleHidden = false, detail, headingLevel = 1, isStopped = false, markPlace = "bottom", markFilled = 0, isTicked = false, markSlices, children }: Props = $props();
 </script>
 
-<div class={["panel", "on-panel", { isStopped }]}>
+<div class={["panel", "on-panel", { isStopped, isTicked, isSliced: markSlices, hasDetailBelow: markSlices && markPlace !== "aboveForm" }]}>
   {#if markPlace !== "none"}
-    <div class={["mark", markPlace]}><PanelMark filled={markFilled} {isTicked} /></div>
+    <div class={["mark", markPlace, { isSliced: markSlices }]}><PanelMark filled={markFilled} {isTicked} slices={markSlices} /></div>
   {/if}
   <svelte:element this={`h${headingLevel}`} class={{ "visually-hidden": isTitleHidden }}>{title}</svelte:element>
   {#if detail}
@@ -36,6 +38,8 @@
   .panel {
     --mark-empty: var(--colour-panel-mark);
     --mark-filled: var(--colour-panel-mark-filled);
+    --mark-slice-arrived: var(--colour-panel-mark-filled);
+    --mark-slice-missing: oklch(0.42 0.03 262);
     --form-height: 7rem;
 
     position: relative;
@@ -92,6 +96,23 @@
     aspect-ratio: 16 / 18;
   }
 
+  /* Beside the tick, and under the slices. */
+  @media (width < 56rem) {
+    .isTicked > .detail {
+      max-inline-size: 9em;
+    }
+
+    .hasDetailBelow > :is(h1, h2) {
+      min-block-size: 8.25rem;
+      max-inline-size: 4.2em;
+    }
+  }
+
+  /* Leaves room for the slices that stand out. */
+  .panel > .mark.isSliced {
+    translate: -25% 0;
+  }
+
   /* Leaves room for the buttons beside it. */
   @container (width < 20rem) {
     .panel > .mark {
@@ -116,8 +137,11 @@
   }
 
   /* A form across the bottom of a panel that shares the page leaves no room for it on a phone. */
-  .panel > .aboveForm {
-    display: none;
+  .panel > .aboveForm,
+  .panel > .wideOnly {
+    @media (width < 56rem) {
+      display: none;
+    }
   }
 
   @media (56rem <= width < 70rem) {
@@ -127,8 +151,8 @@
   }
 
   @media (width >= 56rem) {
-    .panel > .aboveForm {
-      display: block;
+    .panel > .aboveForm,
+    .isSliced > .mark {
       inset-block: var(--space-panel) auto;
       block-size: min(44cqi, 100% - 2 * var(--space-panel) - var(--form-height));
     }
@@ -138,6 +162,10 @@
     h1,
     h2 {
       max-inline-size: 7.6em;
+    }
+
+    .isSliced > :is(h1, h2) {
+      max-inline-size: 4.2em;
     }
 
     .detail {

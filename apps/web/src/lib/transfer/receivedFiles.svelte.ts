@@ -14,6 +14,14 @@ export interface FileRow {
   sentFile?: File;
   /** The other device has the whole file. */
   isConfirmed?: boolean;
+  /** A break left this one behind, while others arrived. */
+  isMissing?: boolean;
+}
+
+/** Marks what a break left behind. When nothing arrived, no file stands out. */
+export function markMissing(rows: FileRow[]): FileRow[] {
+  const hasArrived = rows.some(row => row.receivedFile);
+  return rows.map(row => ({ ...row, isMissing: hasArrived && !row.receivedFile }));
 }
 
 /** The files with something to save, and the names to save them under. */
@@ -28,7 +36,7 @@ export class ReceivedFiles {
 
   /** Adds the files of a transfer that is over, and the ones that never arrived. */
   keep(rows: FileRow[]): void {
-    this.rows = [...rows, ...this.rows];
+    this.rows = [...markMissing(rows), ...this.rows];
   }
 
   /** Removes the lines of files that never arrived. */

@@ -1,41 +1,49 @@
 # Drop
 
-Drop sends files from one device to another with a short code. Files are encrypted on the device that sends them and decrypted on the device that gets them, so the server in between can't read them. You run the server yourself. You can send from a browser or a terminal, on a phone or a computer.
+Drop sends files from one device to another with a short code. The sending device encrypts the files, and the receiving device decrypts them. The server between the devices cannot read the files. You run the server yourself. You can send from a browser or a terminal, on a phone or a computer.
 
 ![Drop's start page, with a code for sending files to this computer](docs/start-page.png)
 
-**Nobody has audited Drop.** Its key exchange follows a published standard, but the code around it was written for this project. Don't use it where a mistake could hurt someone. It hasn't been tested on a real iPhone either.
+**Warning:** Do not use Drop where a mistake can cause harm to a person. Nobody has audited it. The key exchange follows a published standard, but its code and the rest of Drop were written for this project. Drop has not been tested on a real iPhone.
 
-## Why not an existing tool
+## Other tools
 
-[croc](https://github.com/schollz/croc) and [magic-wormhole](https://github.com/magic-wormhole/magic-wormhole) send files with a short code too, and more people have looked at their code. They run in a terminal. Drop also runs in a browser, so a phone needs nothing installed, and so does the person you send to. It was also built to learn how a key exchange like theirs works.
+[croc](https://github.com/schollz/croc) and [magic-wormhole](https://github.com/magic-wormhole/magic-wormhole) also send files with a short code. More people have examined their code. They run in a terminal. Drop also runs in a browser, so you and the person you send to do not need to install it. The author also built Drop to learn how a key exchange like theirs works.
 
 ## Features
 
-- **Short codes:** share a code such as `75-rib-security`, a link or a QR code.
-- **Both ways:** send files with a code, or ask for files with one. Someone who gets a code never needs an account.
-- **Files and folders:** a folder goes as one zip.
-- **Invites:** let someone else start a send, for a number of sends, days and gigabytes.
-- **Settings:** change limits, pause transfers and see totals for each day, with no record of any single transfer.
-- **Phone app:** install Drop on Android and send from the share menu.
-- **Command line:** send and receive from a terminal, with the same encryption.
+- Share a code such as `75-rib-security`, a link or a QR code.
+- Send files with a code, or ask for files with a code. A person who gets a code never needs an account.
+- Send a folder as one zip file.
+- Give other people invites to start sends. Each invite has limits on sends, days and gigabytes.
+- Change limits, pause transfers and see daily totals. Drop keeps no record of any single transfer.
+- Install Drop as an app on Android, and send files from the share menu.
+- Send and receive files from a terminal, with the same encryption.
 
 ## How it works
 
-1. The sender asks the server for a room number, and adds two random words of its own. Together they are the code. The server never gets the words.
-2. The receiver joins the room. The two devices use the words to agree on a key, in a way that gives anyone in between one guess in about 4.2 million.
-3. The files go through the server in encrypted pieces. It passes them on and keeps nothing.
+1. The sender asks the server for a room number and adds two random words. The number and the words are the code. The server never gets the words.
+2. The receiver joins the room. The two devices use the words to agree on a key. Anyone between them gets one guess in about 4.2 million.
+3. The sender sends the files through the server in encrypted chunks. The server passes the chunks on and does not keep them.
 4. Both devices check that they have the same files.
 
-Both devices have to be online at the same time.
+Both devices must be online at the same time.
 
-**What the server can see:** the address of each device, the room number, when a transfer happens and how much data moves. It can't see the files, their names or how many there are. The device that made the code also tells it how the transfer ended.
+The server can see:
 
-**What it keeps:** your limits, your invites and totals for each day. It never saves an address or anything about a single transfer.
+- the address of each device
+- the room number
+- when a transfer happens
+- how much data moves
+- the number of files and their sizes
 
-**What a code protects:** a code works once, for whoever uses it first. Someone who gets it before the right person can take the files, or send you others. Share it somewhere private.
+It cannot see what is in the files, or their names. The device that made the code also tells the server how the transfer ended.
 
-The website comes from the same server, so you trust whoever runs it to serve the real one. The [threat model](docs/threat-model.md) says what Drop protects against and what it doesn't.
+The server stores your limits, your invites, daily totals and a key that keeps people signed in. It never stores an address or anything about a single transfer.
+
+A code works once, for the first person who uses it. If the wrong person uses it first, that person can take the files or send you other files. Share the code in private.
+
+The website comes from the same server. You must trust the person who runs the server to serve the real website. The [threat model](docs/threat-model.md) lists what Drop protects against and what it does not.
 
 ## Run it
 
@@ -53,11 +61,11 @@ Open `.env` and set `OWNER_PASSWORD` to a password of at least 16 characters. Th
 docker compose up --detach
 ```
 
-Open http://localhost:3000 and sign in with that password. Only the same computer can open this address.
+Open http://localhost:3000 and sign in with that password. This address works only on the same computer.
 
 ### Put it on a domain
 
-Browsers only allow encryption on an `https` address, so other devices need a domain and a reverse proxy: a server in front of Drop that handles `https`. [Caddy](https://caddyserver.com) gets a certificate by itself. This is its whole `Caddyfile`:
+Browsers allow encryption only on an `https` address. Other devices therefore need a domain and a reverse proxy, which is a server in front of Drop that handles `https`. [Caddy](https://caddyserver.com) gets a certificate automatically. This is the complete `Caddyfile`:
 
 ```caddyfile
 drop.example.com {
@@ -65,22 +73,22 @@ drop.example.com {
 }
 ```
 
-Then change two lines in `.env`:
+Then change these lines in `.env`:
 
 ```bash
 PUBLIC_ORIGIN=https://drop.example.com
 TRUSTED_PROXIES=1
 ```
 
-And start Drop again with the new settings:
+Start Drop again to use the new settings:
 
 ```bash
 docker compose up --detach
 ```
 
-Any other proxy works if it passes WebSockets on and adds the visitor's address to the end of `X-Forwarded-For`. Leave `TRUSTED_PROXIES` at 0 when there is no proxy, or a visitor can make up an address and get around the limits.
+You can use a different proxy if it passes WebSockets on and adds the visitor's address to the end of `X-Forwarded-For`. If there is no proxy, keep `TRUSTED_PROXIES` at 0. If you set it to 1 without a proxy, a visitor can use a false address to avoid the limits.
 
-[Operations](docs/operations.md) has backups, upgrades and what to do when something goes wrong.
+[Operations](docs/operations.md) covers backups, upgrades and problems.
 
 ## Use the command line
 
@@ -90,29 +98,29 @@ You need Node 24 or newer.
 npm install --global @jamesmddoyle/drop
 ```
 
-Sign in once, to make codes of your own:
+Sign in once before you make codes:
 
 ```bash
 drop login --server drop.example.com
 ```
 
-| Command                           | What it does                                                        |
-| --------------------------------- | ------------------------------------------------------------------- |
-| `drop send photo.jpg notes.txt`   | Prints a code, a link and a QR code, and sends to whoever uses them |
-| `drop send holiday-photos`        | Sends a folder as one zip                                           |
-| `drop receive 75-rib-security`    | Gets the files into this folder                                     |
-| `drop request`                    | Prints a code for someone who has files for you                     |
-| `drop send photo.jpg --to <code>` | Sends to someone who used `drop request`                            |
-| `drop logout`                     | Signs out. `--everywhere` signs out every device                    |
+| Command                           | What it does                                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------ |
+| `drop send photo.jpg notes.txt`   | Prints a code, a link and a QR code, and sends the files to the person who uses them |
+| `drop send holiday-photos`        | Sends a folder as one zip                                                            |
+| `drop receive 75-rib-security`    | Saves the files in the current folder                                                |
+| `drop request`                    | Prints a code for a person who has files for you                                     |
+| `drop send photo.jpg --to <code>` | Sends the file to a person who used `drop request`                                   |
+| `drop logout`                     | Signs out. `--everywhere` signs out every device                                     |
 
-`drop receive` and `drop send --to` need no sign-in. Without one, add `--server drop.example.com`, or give the whole link in place of the code.
+`drop receive` and `drop send --to` do not need a sign-in. If you are not signed in, add `--server drop.example.com`, or use the full link instead of the code.
 
 ## Stack
 
 - TypeScript, in a pnpm workspace on Node 26
-- Hono and `ws` for the server, with SQLite from Node itself
+- Hono and `ws` for the server, with SQLite from Node
 - Svelte and Vite for the website
-- SPAKE2 for the key exchange, from `@noble/curves`, and AES-256-GCM from the browser and Node
+- SPAKE2 for the key exchange, with curve arithmetic from `@noble/curves`, and AES-256-GCM from the browser and Node
 - Vitest and Playwright for the tests, with Husky and lint-staged before each commit
 
 ## Development
@@ -154,9 +162,9 @@ pnpm --filter @drop/web exec playwright install --with-deps
 
 ## Docs
 
-- [Threat model](docs/threat-model.md): what Drop protects against, and what it doesn't.
-- [Operations](docs/operations.md): what's stored, backups, upgrades, limits and problems.
-- [Protocol](docs/protocol.md): everything needed to write another client.
+- [Threat model](docs/threat-model.md): what Drop protects against and what it does not.
+- [Operations](docs/operations.md): stored data, backups, upgrades, limits and problems.
+- [Protocol](docs/protocol.md): the information you need to write another client.
 - [Security policy](SECURITY.md): how to report a security problem.
 - [Changelog](CHANGELOG.md)
 

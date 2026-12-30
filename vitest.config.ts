@@ -19,7 +19,8 @@ export default defineConfig({
       { test: { ...nodeTests, name: "server-unit", root: "apps/server" } },
       { test: { ...nodeTests, name: "cli-unit", root: "apps/cli" } },
       { test: { ...nodeIntegrationTests, name: "server-integration", root: "apps/server", setupFiles: ["src/testing/silenceLogs.ts"] } },
-      { test: { ...nodeIntegrationTests, name: "cli-integration", root: "apps/cli" } },
+      // Every test here starts several programs, and each one can take five seconds to start on Windows.
+      { test: { ...nodeIntegrationTests, name: "cli-integration", root: "apps/cli", testTimeout: 60_000, hookTimeout: 60_000 } },
     ],
   },
 });

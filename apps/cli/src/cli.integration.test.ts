@@ -101,20 +101,25 @@ test("files cross whole, keep the files already there, and both sides print the 
   const hash = createHash("sha256").update(big).digest("hex");
   expect(sender.output).toContain(`${hash}  big.bin\n`);
   expect(receiver.output).toContain(`${hash}  big (2).bin\n`);
-}, 30_000);
+});
 
-test("Ctrl-C part way through removes the unfinished file, and the other side is told", async () => {
-  await writeFile(path.join(sendFolder, "big.bin"), randomBytes(300_000_000));
-  const sender = runDrop(sendFolder, "send", "big.bin");
-  const receiver = runDrop(receiveFolder, "receive", await sender.waitForOutput(CODE_PATTERN), "--yes");
-  await expect.poll(() => readdir(receiveFolder), { timeout: 10_000 }).toHaveLength(1);
+// Node can't send Ctrl-C to another program on Windows. It ends the program at once.
+test.skipIf(process.platform === "win32")(
+  "Ctrl-C part way through removes the unfinished file, and the other side is told",
+  async () => {
+    await writeFile(path.join(sendFolder, "big.bin"), randomBytes(300_000_000));
+    const sender = runDrop(sendFolder, "send", "big.bin");
+    const receiver = runDrop(receiveFolder, "receive", await sender.waitForOutput(CODE_PATTERN), "--yes");
+    await expect.poll(() => readdir(receiveFolder), { timeout: 10_000 }).toHaveLength(1);
 
-  receiver.interrupt();
-  expect([await sender.waitForExit(), await receiver.waitForExit()]).toEqual([1, 1]);
-  expect(receiver.errorOutput).toContain("Cancelled.");
-  expect(sender.errorOutput).toContain("The other side cancelled.");
-  await expect(readdir(receiveFolder)).resolves.toEqual([]);
-}, 30_000);
+    receiver.interrupt();
+    expect([await sender.waitForExit(), await receiver.waitForExit()]).toEqual([1, 1]);
+    expect(receiver.errorOutput).toContain("Cancelled.");
+    expect(sender.errorOutput).toContain("The other side cancelled.");
+    await expect(readdir(receiveFolder)).resolves.toEqual([]);
+  },
+  30_000
+);
 
 test("receive with no terminal stops before it uses up the code", async () => {
   await writeFile(path.join(sendFolder, "a.txt"), "hello");
@@ -128,7 +133,7 @@ test("receive with no terminal stops before it uses up the code", async () => {
   const accepted = runDrop(receiveFolder, "receive", code, "--yes");
   await expect(accepted.waitForExit()).resolves.toBe(0);
   await expect(sender.waitForExit()).resolves.toBe(0);
-}, 30_000);
+});
 
 test("someone who isn't signed in sends to a request, and the code for one direction explains itself in the other", async () => {
   const strangerConfig = await mkdtemp(path.join(tmpdir(), "drop-config-"));
@@ -145,4 +150,4 @@ test("someone who isn't signed in sends to a request, and the code for one direc
   expect([await sender.waitForExit(), await asker.waitForExit()]).toEqual([0, 0]);
   await expect(readFile(path.join(receiveFolder, "a.txt"), "utf8")).resolves.toBe("hello");
   await rm(strangerConfig, { recursive: true });
-}, 30_000);
+});

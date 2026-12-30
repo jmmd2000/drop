@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 
-FROM node:26-slim AS build
+# The output is the same for every processor, so this stage always runs on the builder's own.
+FROM --platform=$BUILDPLATFORM node:26-slim AS build
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # The same pnpm as everywhere else, from the packageManager field.
@@ -12,9 +13,10 @@ COPY packages/protocol/package.json packages/protocol/
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
-RUN pnpm --filter @drop/server --filter @drop/web build
+RUN pnpm --filter @drop/server --filter @drop/web build && mkdir /data
 
 # The server is one file with everything in it, so this image has no node_modules.
+# This stage runs no commands, so an image for another processor needs no emulator.
 FROM node:26-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production \
@@ -24,7 +26,7 @@ ENV NODE_ENV=production \
 COPY --from=build /app/apps/server/dist/server.js ./server.js
 COPY --from=build /app/apps/web/dist ./site
 # A new volume takes its owner from this folder, so the server can write to it.
-RUN mkdir /data && chown node:node /data
+COPY --from=build --chown=node:node /data /data
 USER node
 EXPOSE 3000
 # Last, because these change with every build and would throw away the layers after them.

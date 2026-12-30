@@ -11,6 +11,22 @@ The check digit is a [Luhn digit](https://en.wikipedia.org/wiki/Luhn_algorithm).
 
 A client accepts a code in any letter case, with spaces or hyphens between the parts, and turns it into the normal form: lower case, joined by hyphens. It refuses a code with a wrong check digit or a word that is not in the list before it sends anything.
 
+### Links
+
+A code can go in a link to the server's site, after the `#`: `https://drop.example.com/#75-rib-security`. A browser never sends that part to the server. A client that is given a link takes the server's address and the code from it.
+
+## Signing in
+
+Only a client that asks for a room number needs this. It posts JSON to `/api/sign-in` on the server's site, with the site's own address in the `Origin` header:
+
+```json
+{ "password": "the owner's password", "client": "commandLine" }
+```
+
+The answer is `{ "token": "..." }`. The token lasts a year, until the owner's password changes or the owner signs out everywhere. A failure has a status of 400 or more and a body such as `{ "error": "wrongPassword" }`. The other errors are `rateLimited`, after five wrong passwords in 15 minutes, `busy` and `badRequest`.
+
+A browser sends `"client": "browser"` and gets a cookie in place of the token. A guest's browser gets one from an invite's link.
+
 ## Meeting
 
 Both clients open a WebSocket to the server at `/ws`. The server's part of the conversation is JSON text messages, and it never sees the words of a code.
@@ -148,6 +164,8 @@ The messages, in the order they are used:
 | `cancel`       | Both     | `reason`             | This side has ended the transfer, and why                                                |
 
 A side ignores a path or a field it doesn't know, so a later version can add a path and still work with this one.
+
+A folder is sent as one file: a zip with the folder's name and `.zip` at the end. The protocol knows nothing about it.
 
 A file name is 1 to 255 bytes of UTF-8. It can't have control characters or direction overrides (U+202A to U+202E and U+2066 to U+2069). Both sides check this. The receiver must still treat a name as hostile before it creates a file, because it can hold a path.
 

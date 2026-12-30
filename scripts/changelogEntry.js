@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
  * Prints the changelog entry for one version, without its heading.
  * Exits with code 1 when the changelog has no entry for that version.
  *
- * Usage: node scripts/changelogEntry.js 0.47.1
+ * Usage: node scripts/changelogEntry.js 0.53.1
  */
 const version = process.argv[2];
 const lines = readFileSync("CHANGELOG.md", "utf-8").split("\n");

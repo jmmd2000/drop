@@ -57,7 +57,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # GitHub often has no free Mac, and then the job fails after 15 minutes. A push to a branch leaves it out.
+        # A release and a pull request have it, on Intel, because those Macs are less busy.
+        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/') && '["windows-latest"]' || '["macos-26-intel", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

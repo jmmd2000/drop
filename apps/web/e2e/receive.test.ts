@@ -117,7 +117,7 @@ test("a code with a mistake in it is caught before it's used", async ({ page }) 
 
 test("a file that is already complete can be saved after a later one fails", async ({ page, commandLine }) => {
   const first = randomBytes(1_000_000);
-  const code = await sendFromCommandLine(commandLine, { "first.bin": first, "second.bin": randomBytes(400_000_000) });
+  const code = await sendFromCommandLine(commandLine, { "first.bin": first, "second.bin": Buffer.alloc(200_000_000) });
   await page.goto("/");
   const panel = receivePanel(page);
   await panel.enterCode(code);
@@ -180,7 +180,7 @@ test("after a break the files that arrived stay, and the missing ones leave the 
   const first = randomBytes(1_000_000);
   const panel = receivePanel(page);
   const rowFor = (name: string) => page.getByRole("listitem").filter({ hasText: name });
-  await page.goto(`/#${await sendFromCommandLine(commandLine, { "first.bin": first, "second.bin": randomBytes(400_000_000) })}`);
+  await page.goto(`/#${await sendFromCommandLine(commandLine, { "first.bin": first, "second.bin": Buffer.alloc(200_000_000) })}`);
   await panel.press("Accept");
   await expect(page.getByRole("button", { name: "Save first.bin" })).toBeVisible();
   commandLine.interrupt();

@@ -3,7 +3,6 @@ import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { SITE_URL } from "./site";
 
 const TOOL_PATH = path.resolve(import.meta.dirname, "../../cli/dist/drop.js");
 
@@ -14,12 +13,15 @@ export class CommandLine {
   errorOutput = "";
   private child: ChildProcess | null = null;
 
-  private constructor(folder: string) {
+  private readonly siteURL: string;
+
+  private constructor(folder: string, siteURL: string) {
     this.folder = folder;
+    this.siteURL = siteURL;
   }
 
-  static async create(): Promise<CommandLine> {
-    return new CommandLine(await mkdtemp(path.join(tmpdir(), "drop-command-line-")));
+  static async create(siteURL: string): Promise<CommandLine> {
+    return new CommandLine(await mkdtemp(path.join(tmpdir(), "drop-command-line-")), siteURL);
   }
 
   run(commandLine: string[], input = ""): void {
@@ -27,7 +29,7 @@ export class CommandLine {
     this.errorOutput = "";
     this.child = spawn(process.execPath, [TOOL_PATH, ...commandLine], {
       cwd: this.folder,
-      env: { ...process.env, DROP_SERVER: SITE_URL, XDG_CONFIG_HOME: path.join(this.folder, ".config") },
+      env: { ...process.env, DROP_SERVER: this.siteURL, XDG_CONFIG_HOME: path.join(this.folder, ".config") },
     });
     this.child.stdin?.end(input);
     this.child.stdout?.on("data", data => (this.output += data));

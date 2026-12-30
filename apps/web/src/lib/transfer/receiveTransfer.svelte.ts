@@ -9,7 +9,7 @@ export type ReceiveStage =
   /** The server has no space yet, and the worker keeps trying. */
   | { name: "waitingForServer"; reason: RetryReason }
   | { name: "offered" }
-  | { name: "receiving"; progress: Progress | null }
+  | { name: "receiving"; progress: Progress | null; isPeerQuiet: boolean }
   | { name: "finished" }
   | { name: "declined" }
   | { name: "failed"; failure: Failure };
@@ -62,13 +62,16 @@ export class ReceiveTransfer {
         this.stage = { name: "waitingForServer", reason: event.reason };
         return;
       case "accepted":
-        this.stage = { name: "receiving", progress: null };
+        this.stage = { name: "receiving", progress: null, isPeerQuiet: false };
         return;
       case "progress":
-        this.stage = { name: "receiving", progress: event };
+        this.stage = { name: "receiving", progress: event, isPeerQuiet: false };
         return;
       case "connected":
       case "codeReady":
+      case "peerQuiet":
+        if (this.stage.name === "receiving") this.stage = { ...this.stage, isPeerQuiet: true };
+        return;
       case "fileFinished":
         return;
     }

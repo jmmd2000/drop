@@ -2,6 +2,8 @@ import { formatBytes, formatDuration, type Progress } from "@drop/protocol/clien
 
 const REDRAW_EVERY_MS = 200;
 
+export const PEER_QUIET = "The other side has stopped responding. Still waiting.";
+
 /** Results go to standard output, so another program can read them. */
 export function printResult(line: string): void {
   process.stdout.write(`${line}\n`);

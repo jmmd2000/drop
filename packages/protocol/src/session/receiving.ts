@@ -7,6 +7,7 @@ import type { PeerChannel } from "./peerChannel";
 import { ProgressMeter } from "./progressMeter";
 import { runSession, type SessionOptions } from "./runSession";
 import { ACKNOWLEDGE_EVERY_CHUNKS } from "./sendWindow";
+import { DEFAULT_TIME_LIMITS, StallTimer } from "./timeLimits";
 
 export interface ReceiveOptions extends SessionOptions {
   /** Shows the offer to the person. Resolves with where to put the files, or null to decline them. The signal aborts when there is nothing left to decide. */
@@ -18,14 +19,16 @@ class FileReceiver {
   private readonly channel: PeerChannel;
   private readonly onEvent: (event: TransferEvent) => void;
   private readonly progressMeter: ProgressMeter;
+  private readonly quietTimer: StallTimer;
   private writtenChunks = 0;
   private unacknowledgedChunks = 0;
   private unacknowledgedBytes = 0;
 
-  constructor(channel: PeerChannel, files: OfferedFile[], onEvent: (event: TransferEvent) => void) {
+  constructor(channel: PeerChannel, files: OfferedFile[], quietMs: number, onEvent: (event: TransferEvent) => void) {
     this.channel = channel;
     this.onEvent = onEvent;
     this.progressMeter = new ProgressMeter(totalSize(files));
+    this.quietTimer = new StallTimer(quietMs, () => onEvent({ type: "peerQuiet" }));
   }
 
   /** Receives one file into its sink. The sink keeps the file only if every check passes. */
@@ -44,22 +47,31 @@ class FileReceiver {
 
   /** Answers the sender's last message. */
   async finish(): Promise<void> {
-    await this.channel.expect("done");
+    await this.waitForSender(this.channel.expect("done"));
     await this.channel.send({ type: "done" });
   }
 
   private async receiveContent(file: OfferedFile, fileNumber: number, sink: FileSink): Promise<string> {
     const opener = new FileOpener(this.channel.dataKey, fileNumber, file.size);
     while (!opener.isComplete) {
-      const chunk = await opener.open(await this.channel.receiveChunk());
+      const chunk = await opener.open(await this.waitForSender(this.channel.receiveChunk()));
       await save(file, () => sink.write(chunk));
       await this.countWritten(chunk.length, opener.isComplete);
     }
 
     const hash = opener.finish();
-    const sent = await this.channel.expect("fileSent");
+    const sent = await this.waitForSender(this.channel.expect("fileSent"));
     if (sent.fileNumber !== fileNumber || sent.hash !== hash) throw new DropError("corrupt", "The file doesn't match the sender's hash");
     return hash;
+  }
+
+  private async waitForSender<Result>(message: Promise<Result>): Promise<Result> {
+    this.quietTimer.start();
+    try {
+      return await message;
+    } finally {
+      this.quietTimer.stop();
+    }
   }
 
   private async countWritten(bytes: number, isLastChunk: boolean): Promise<void> {
@@ -78,6 +90,7 @@ class FileReceiver {
 /** Meets the sender, answers its offer and receives the files. Resolves with false if they were declined. Always closes the transport. */
 export async function receiveFiles(options: ReceiveOptions): Promise<boolean> {
   const { transport, code, decide, onEvent } = options;
+  const { quietMs } = { ...DEFAULT_TIME_LIMITS, ...options.timeLimits };
   const meet = () => meetAsReceiver(transport, code);
   return runSession(options, meet, async ({ channel, files }) => {
     const createSink = await channel.waitFor(decide(files, channel.endSignal));
@@ -88,7 +101,7 @@ export async function receiveFiles(options: ReceiveOptions): Promise<boolean> {
     await channel.send({ type: "accept" });
     onEvent({ type: "accepted" });
 
-    const receiver = new FileReceiver(channel, files, onEvent);
+    const receiver = new FileReceiver(channel, files, quietMs, onEvent);
     for (const [fileNumber, file] of files.entries()) {
       const sink = await save(file, () => createSink(file, fileNumber));
       await receiver.receiveFile(file, fileNumber, sink);

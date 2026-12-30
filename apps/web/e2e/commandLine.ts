@@ -45,6 +45,20 @@ export class CommandLine {
     this.child?.kill("SIGINT");
   }
 
+  /** Stops it where it is, like a phone that locks. Its connection stays open. */
+  freeze(): void {
+    this.child?.kill("SIGSTOP");
+  }
+
+  unfreeze(): void {
+    this.child?.kill("SIGCONT");
+  }
+
+  /** Ends it with no chance to say so. */
+  kill(): void {
+    this.child?.kill("SIGKILL");
+  }
+
   async remove(): Promise<void> {
     this.child?.kill();
     await rm(this.folder, { recursive: true, force: true });

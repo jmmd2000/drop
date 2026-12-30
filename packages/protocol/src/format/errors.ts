@@ -21,7 +21,9 @@ export type DropErrorCode =
   | "fileChanged"
   /** The other side is connected, but has stopped answering. */
   | "stalled"
-  /** The other side left, or the connection dropped. */
+  /** The other side left, or its connection dropped. */
+  | "peerLeft"
+  /** This side's own connection dropped. */
   | "connectionLost"
   /** Something from the other side failed a check, so none of it can be trusted. */
   | "corrupt";

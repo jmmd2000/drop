@@ -6,19 +6,23 @@
     label: string;
     /** Null before anything has moved. */
     progress: Progress | null;
+    /** The percentage and the time left show only while files move. */
+    isMoving: boolean;
   }
 
-  const { label, progress }: Props = $props();
+  const { label, progress, isMoving }: Props = $props();
 
   const percent = $derived(Math.floor(progressShare(progress) * 100));
 </script>
 
 <div>
   <progress class="visually-hidden" aria-label={label} max="100" value={percent}></progress>
-  <p class="percent" aria-hidden="true">{percent}<span>%</span></p>
+  {#if isMoving}
+    <p class="percent" aria-hidden="true">{percent}<span>%</span></p>
+  {/if}
   <p class="amount">
     {#if progress}
-      {formatBytes(progress.doneBytes)} of {formatBytes(progress.totalBytes)}{#if progress.secondsLeft}, {formatDuration(progress.secondsLeft)} left{/if}
+      {formatBytes(progress.doneBytes)} of {formatBytes(progress.totalBytes)}{#if isMoving && progress.secondsLeft}, {formatDuration(progress.secondsLeft)} left{/if}
     {/if}
   </p>
 </div>

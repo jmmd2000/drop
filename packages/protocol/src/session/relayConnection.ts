@@ -101,7 +101,7 @@ export class RelayConnection implements Transport {
     } else if (message.type === "error") {
       this.fail(new DropError(message.code, `The server ended the connection: ${message.code}`));
     } else if (message.type === "peerLeft") {
-      this.fail(new DropError("connectionLost", "The other side left"));
+      this.fail(new DropError("peerLeft", "The other side left"));
     } else {
       this.serverMessages.push(message);
     }

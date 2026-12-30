@@ -9,7 +9,7 @@ import { requireType, type PeerChannel } from "./peerChannel";
 import { ProgressMeter } from "./progressMeter";
 import { runSession, type SessionOptions } from "./runSession";
 import { SendWindow } from "./sendWindow";
-import { DEFAULT_TIME_LIMITS, stalled, StallTimer } from "./timeLimits";
+import { DEFAULT_TIME_LIMITS, stalled, StallTimer, type TimeLimits } from "./timeLimits";
 
 export interface SendOptions extends SessionOptions {
   files: FileSource[];
@@ -36,16 +36,18 @@ class FileSender {
   private readonly onEvent: (event: TransferEvent) => void;
   private readonly progressMeter: ProgressMeter;
   private readonly stallTimer: StallTimer;
+  private readonly quietTimer: StallTimer;
   private readonly window = new SendWindow();
   /** Every message from the receiver except acknowledgements. */
   private readonly inbox = new AsyncQueue<PeerMessage>();
   private isReplyDue = false;
 
-  constructor(channel: PeerChannel, files: OfferedFile[], stallMs: number, onEvent: (event: TransferEvent) => void) {
+  constructor(channel: PeerChannel, files: OfferedFile[], { stallMs, quietMs }: Pick<TimeLimits, "stallMs" | "quietMs">, onEvent: (event: TransferEvent) => void) {
     this.channel = channel;
     this.onEvent = onEvent;
     this.progressMeter = new ProgressMeter(totalSize(files));
     this.stallTimer = new StallTimer(stallMs, () => channel.end(stalled()));
+    this.quietTimer = new StallTimer(quietMs, () => onEvent({ type: "peerQuiet" }));
   }
 
   /** Sends every file, one after another, and waits for the receiver to say it's done too. */
@@ -58,6 +60,7 @@ class FileSender {
       await this.ask({ type: "done" }, "done");
     } finally {
       this.stallTimer.end();
+      this.quietTimer.end();
     }
   }
 
@@ -67,7 +70,7 @@ class FileSender {
       await this.window.waitForRoom();
       const frame = await sealer.seal(chunk);
       this.window.addChunk(chunk.length);
-      if (this.window.isAcknowledgementDue) this.stallTimer.start();
+      if (this.window.isAcknowledgementDue) this.startTimers();
       await this.channel.sendChunk(frame);
     }
     const hash = sealer.finish();
@@ -98,12 +101,19 @@ class FileSender {
       this.inbox.push(message);
     }
     this.stallTimer.stop();
-    if (this.isReplyDue || this.window.isAcknowledgementDue) this.stallTimer.start();
+    this.quietTimer.stop();
+    if (this.isReplyDue || this.window.isAcknowledgementDue) this.startTimers();
+  }
+
+  /** Both run while the receiver owes an answer. */
+  private startTimers(): void {
+    this.stallTimer.start();
+    this.quietTimer.start();
   }
 
   private async ask<Type extends PeerMessage["type"]>(message: PeerMessage, replyType: Type): Promise<PeerMessageOf<Type>> {
     this.isReplyDue = true;
-    this.stallTimer.start();
+    this.startTimers();
     await this.channel.send(message);
     return requireType(await this.inbox.next(), replyType);
   }
@@ -112,13 +122,13 @@ class FileSender {
 /** Meets the receiver, offers it the files and sends them. Always closes the transport. */
 export async function sendFiles(options: SendOptions): Promise<void> {
   const { transport, code, files: sources, onEvent } = options;
-  const { stallMs } = { ...DEFAULT_TIME_LIMITS, ...options.timeLimits };
+  const timeLimits = { ...DEFAULT_TIME_LIMITS, ...options.timeLimits };
   checkFilesCanBeOffered(sources);
   const meet = () => meetAsSender(transport, code, sources);
   await runSession(options, meet, async ({ channel, files }) => {
     await waitForAnswer(channel);
     onEvent({ type: "accepted" });
 
-    await new FileSender(channel, files, stallMs, onEvent).sendAll(sources);
+    await new FileSender(channel, files, timeLimits, onEvent).sendAll(sources);
   });
 }

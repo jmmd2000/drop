@@ -34,6 +34,8 @@ export type TransferEvent =
   | { type: "accepted" }
   /** Progress over every file. Both sides count what the receiver has written. */
   | ({ type: "progress" } & Progress)
+  /** This side has waited a while for the other one. The next progress means that it's back. */
+  | { type: "peerQuiet" }
   /** Both sides have the same file. The hash is its SHA-256 as hex. */
   | { type: "fileFinished"; fileNumber: number; hash: string };
 

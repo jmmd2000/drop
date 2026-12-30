@@ -1,7 +1,7 @@
 import { sendOverRelay, type TransferEvent } from "@drop/protocol/client";
 import { cancelOnInterrupt } from "./cancelling";
 import { openSource } from "./localFiles";
-import { printResult, printStatus, ProgressLine } from "./output";
+import { PEER_QUIET, printResult, printStatus, ProgressLine } from "./output";
 
 /** Offers files under a new code, and sends them to whoever joins with it. */
 export async function runSend(siteURL: string, filePaths: string[], token: string | undefined): Promise<void> {
@@ -26,6 +26,10 @@ export async function runSend(siteURL: string, filePaths: string[], token: strin
         return;
       case "progress":
         progressLine.draw(event);
+        return;
+      case "peerQuiet":
+        progressLine.end();
+        printStatus(PEER_QUIET);
         return;
       case "fileFinished":
         progressLine.end();

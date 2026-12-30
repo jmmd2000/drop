@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { CHUNK_BYTES } from "../format/frames";
 import { createMemorySinks, createMemorySource } from "../testing/memoryFiles";
 import { createTransportPair } from "../testing/memoryTransports";
-import type { FileSource } from "./files";
+import type { FileSource, TransferEvent } from "./files";
 import { receiveFiles } from "./receiving";
 import { sendFiles } from "./sending";
 
@@ -80,5 +80,58 @@ describe("during a transfer", () => {
     };
     const { ended } = run([slowSource]);
     await expect(ended).resolves.toMatchObject([{ status: "fulfilled" }, { status: "fulfilled" }]);
+  });
+});
+
+describe("a side that goes quiet for a while", () => {
+  const timeLimits = { quietMs: 60 };
+
+  /** Runs a transfer to its end, and lists the kinds of event that one side gave, without repeats in a row. */
+  async function listEvents(side: "sender" | "receiver", source: FileSource, beforeWrite?: () => Promise<void>): Promise<string[]> {
+    const [senderSide, receiverSide] = createTransportPair();
+    const { createSink } = createMemorySinks(beforeWrite);
+    const types: string[] = [];
+    const record = ({ type }: TransferEvent) => {
+      if (types.at(-1) !== type) types.push(type);
+    };
+    await Promise.all([
+      sendFiles({ transport: senderSide, code: CODE, files: [source], timeLimits, onEvent: side === "sender" ? record : ignoreEvents }),
+      receiveFiles({ transport: receiverSide, code: CODE, decide: async () => createSink, timeLimits, onEvent: side === "receiver" ? record : ignoreEvents }),
+    ]);
+    return types;
+  }
+
+  /** Reads normally, apart from one long wait. */
+  function createPausingSource(): FileSource {
+    const file = createMemorySource("file.bin", CHUNK_BYTES * 40);
+    return {
+      ...file,
+      async *read() {
+        let bytesRead = 0;
+        for await (const piece of file.read()) {
+          const isHalfway = bytesRead < file.size / 2 && bytesRead + piece.length >= file.size / 2;
+          bytesRead += piece.length;
+          if (isHalfway) await wait(200);
+          yield piece;
+        }
+      },
+    };
+  }
+
+  test("is reported to a sender that waits for it, and the transfer carries on", async () => {
+    let writes = 0;
+    const pauseOnce = async () => {
+      writes += 1;
+      if (writes === 20) await wait(200);
+    };
+    expect(await listEvents("sender", createMemorySource("file.bin", CHUNK_BYTES * 40), pauseOnce)).toEqual(["connected", "accepted", "progress", "peerQuiet", "progress", "fileFinished"]);
+  });
+
+  test("is reported to a receiver that waits for it", async () => {
+    expect(await listEvents("receiver", createPausingSource())).toEqual(["connected", "accepted", "progress", "peerQuiet", "progress", "fileFinished"]);
+  });
+
+  test("is not reported to the side that is slow itself", async () => {
+    expect(await listEvents("sender", createPausingSource())).not.toContain("peerQuiet");
   });
 });

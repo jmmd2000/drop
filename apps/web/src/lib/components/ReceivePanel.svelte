@@ -4,7 +4,7 @@
   import { canStoreFiles, hasSpaceFor } from "../storage/privateStorage";
   import { clearTabStorage, prepareTabStorage } from "../storage/tabStorage";
   import { describeCodeProblem } from "../transfer/codeProblems";
-  import { messageForFailure } from "../transfer/failureMessages";
+  import { messageForFailure, PEER_QUIET } from "../transfer/failureMessages";
   import { progressShare } from "../transfer/progressShare";
   import { ReceiveTransfer, type ReceiveStage } from "../transfer/receiveTransfer.svelte";
   import Button from "./Button.svelte";
@@ -58,6 +58,7 @@
     failed: "Not received",
   };
 
+  const isPeerQuiet = $derived(stage?.name === "receiving" && stage.isPeerQuiet);
   const isTooBig = $derived(stage?.name === "offered" && hasSpace === false);
 
   function describeStage(current: ReceiveStage): string | undefined {
@@ -68,8 +69,9 @@
         return isTooBig ? `These files need ${formatBytes(totalSize(files))} on this device.` : undefined;
       case "failed":
         return messageForFailure(current.failure);
-      case "connecting":
       case "receiving":
+        return isPeerQuiet ? PEER_QUIET.detail : undefined;
+      case "connecting":
       case "finished":
       case "declined":
         return undefined;
@@ -78,6 +80,7 @@
 
   const title = $derived.by(() => {
     if (!stage) return undefined;
+    if (isPeerQuiet) return PEER_QUIET.title;
     return isTooBig ? "Not enough space" : STATUS[stage.name];
   });
   const detail = $derived(stage ? describeStage(stage) : undefined);
@@ -118,13 +121,13 @@
       {title}
       {detail}
       isDone={stage.name === "finished"}
-      isStopped={stage.name === "failed" || stage.name === "declined" || isTooBig}
+      isStopped={stage.name === "failed" || stage.name === "declined" || isTooBig || isPeerQuiet}
       share={stage.name === "receiving" ? progressShare(stage.progress) : null}
       {files}
       receivedFiles={transfer.receivedFiles}
     >
       {#if stage.name === "receiving"}
-        <TransferProgress label="Receiving" progress={stage.progress} />
+        <TransferProgress label="Receiving" progress={stage.progress} isMoving={!isPeerQuiet} />
       {/if}
 
       {#snippet actions()}

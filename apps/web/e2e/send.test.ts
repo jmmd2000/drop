@@ -135,3 +135,20 @@ test("a send that failed can be sent again with the same files", async ({ ownerP
   expect(await commandLine.waitForExit()).toBe(0);
   expect(await readFile(path.join(commandLine.folder, "small (2).txt"), "utf8")).toBe("hello");
 });
+
+test("a receiver that freezes is reported, and so is one that disconnects", async ({ ownerPage, commandLine }) => {
+  test.slow();
+  const largePath = path.join(commandLine.folder, "large.bin");
+  await writeFile(largePath, randomBytes(400_000_000));
+  commandLine.run(["receive", await pickFiles(ownerPage, [largePath]), "--yes"]);
+  await expect(sendStage(ownerPage)).toHaveText("Sending");
+  await expect(ownerPage.getByText(/ of 400\.0 MB/)).toBeVisible();
+
+  commandLine.freeze();
+  await expect(sendStage(ownerPage)).toHaveText("The other device has stopped responding", { timeout: 20_000 });
+  commandLine.unfreeze();
+  await expect(sendStage(ownerPage)).toHaveText("Sending");
+
+  commandLine.kill();
+  await expect(ownerPage.getByText("The other device disconnected. Start again with a new code.", { exact: true })).toBeVisible();
+});

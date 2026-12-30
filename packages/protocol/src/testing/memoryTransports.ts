@@ -14,7 +14,7 @@ function createTransport(incoming: FrameQueue, outgoing: FrameQueue): Transport 
     receive: () => incoming.next(),
     async close() {
       incoming.fail(new DropError("connectionLost", "This side closed the connection"));
-      outgoing.fail(new DropError("connectionLost", "The other side closed the connection"));
+      outgoing.fail(new DropError("peerLeft", "The other side closed the connection"));
     },
   };
 }

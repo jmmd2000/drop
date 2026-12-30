@@ -2,7 +2,7 @@ import { createInterface } from "node:readline";
 import { formatBytes, receiveOverRelay, totalSize, type OfferedFile, type RetryReason, type SinkFactory, type TransferEvent } from "@drop/protocol/client";
 import { cancelOnInterrupt } from "./cancelling";
 import { createFileSink } from "./localFiles";
-import { printResult, printStatus, ProgressLine } from "./output";
+import { PEER_QUIET, printResult, printStatus, ProgressLine } from "./output";
 
 const WAITING_REASONS: Record<RetryReason, string> = {
   busy: "The server is busy.",
@@ -51,6 +51,9 @@ export async function runReceive(siteURL: string, code: string, acceptWithoutAsk
       printStatus(`${WAITING_REASONS[event.reason]} Still trying. The code still works.`);
     } else if (event.type === "progress") {
       progressLine.draw(event);
+    } else if (event.type === "peerQuiet") {
+      progressLine.end();
+      printStatus(PEER_QUIET);
     } else if (event.type === "fileFinished") {
       progressLine.end();
       printResult(`${event.hash}  ${savedPaths[event.fileNumber]}`);

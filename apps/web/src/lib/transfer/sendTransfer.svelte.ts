@@ -8,7 +8,7 @@ export type SendStage =
   | { name: "waiting"; code: string; expiresAt: number }
   /** The receiver is there, and is looking at the offer. */
   | { name: "offered" }
-  | { name: "sending"; progress: Progress | null }
+  | { name: "sending"; progress: Progress | null; isPeerQuiet: boolean }
   | { name: "finished" }
   | { name: "failed"; failure: Failure };
 
@@ -57,10 +57,13 @@ export class SendTransfer {
         this.stage = { name: "offered" };
         return;
       case "accepted":
-        this.stage = { name: "sending", progress: null };
+        this.stage = { name: "sending", progress: null, isPeerQuiet: false };
         return;
       case "progress":
-        this.stage = { name: "sending", progress: event };
+        this.stage = { name: "sending", progress: event, isPeerQuiet: false };
+        return;
+      case "peerQuiet":
+        if (this.stage.name === "sending") this.stage = { ...this.stage, isPeerQuiet: true };
         return;
       case "fileFinished":
         this.confirmedCount += 1;

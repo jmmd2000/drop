@@ -5,7 +5,7 @@ const MESSAGES: Record<DropErrorCode, string> = {
   badOffer: "These files can't be sent.",
   busy: "The server is busy. Try again soon.",
   cancelled: "You cancelled.",
-  connectionLost: "The connection was lost. Start again with a new code.",
+  connectionLost: "This device lost its connection. Start again with a new code.",
   corrupt: "The transfer failed a check, so it was stopped. Start again with a new code.",
   dailyLimitReached: "The server has moved as much as it can today. Try again tomorrow.",
   declined: "The other person said no.",
@@ -17,6 +17,7 @@ const MESSAGES: Record<DropErrorCode, string> = {
   inviteRevoked: "Your invite has been ended.",
   inviteUsedUp: "Your invite has no sends left.",
   notFound: "Nobody is waiting with that code. It may have run out or been used.",
+  peerLeft: "The other device disconnected. Start again with a new code.",
   paused: "The server isn't taking new transfers right now. Try again later.",
   protocolError: "Something went wrong. Reload the page and try again.",
   rateLimited: "Too many tries. Wait a minute, then try again.",
@@ -33,6 +34,9 @@ const MESSAGES: Record<DropErrorCode, string> = {
   upgradeRequired: "This page is out of date. Reload it.",
   wrongCode: "Wrong code. It can't be tried again, so ask for a new one.",
 };
+
+/** While this device waits for one that has gone quiet. A phone does that when its screen locks. */
+export const PEER_QUIET = { title: "The other device has stopped responding", detail: "Its screen may be locked." };
 
 /** When the other side ended the transfer, and gave this reason. */
 const MESSAGES_FROM_PEER: Record<CancelReason, string> = {

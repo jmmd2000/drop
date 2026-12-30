@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { messageForFailure } from "../transfer/failureMessages";
+  import { messageForFailure, PEER_QUIET } from "../transfer/failureMessages";
   import { progressShare } from "../transfer/progressShare";
   import { SendTransfer, type SendStage } from "../transfer/sendTransfer.svelte";
   import Button from "./Button.svelte";
@@ -32,6 +32,7 @@
   const stage = $derived(transfer?.stage ?? null);
   const files = $derived(transfer?.files ?? []);
   const link = $derived(stage?.name === "waiting" ? `${location.origin}/#${stage.code}` : "");
+  const isPeerQuiet = $derived(stage?.name === "sending" && stage.isPeerQuiet);
   const isOver = $derived(stage?.name === "finished" || stage?.name === "failed");
 
   let section: HTMLElement;
@@ -52,10 +53,13 @@
   function describeStage(current: SendStage): string | undefined {
     if (current.name === "waiting") return "Scan this or type it on the other device";
     if (current.name === "failed") return messageForFailure(current.failure);
-    return undefined;
+    return isPeerQuiet ? PEER_QUIET.detail : undefined;
   }
 
-  const title = $derived(stage ? STATUS[stage.name] : undefined);
+  const title = $derived.by(() => {
+    if (!stage) return undefined;
+    return isPeerQuiet ? PEER_QUIET.title : STATUS[stage.name];
+  });
   const stageDetail = $derived(stage ? describeStage(stage) : undefined);
 
   function startAgain(): void {
@@ -71,7 +75,7 @@
       {title}
       detail={stageDetail}
       isDone={stage.name === "finished"}
-      isStopped={stage.name === "failed"}
+      isStopped={stage.name === "failed" || isPeerQuiet}
       share={stage.name === "sending" ? progressShare(stage.progress) : null}
       showsCode={stage.name === "waiting"}
       {files}
@@ -87,7 +91,7 @@
           </div>
         </div>
       {:else if stage.name === "sending"}
-        <TransferProgress label="Sending" progress={stage.progress} />
+        <TransferProgress label="Sending" progress={stage.progress} isMoving={!isPeerQuiet} />
       {/if}
 
       {#snippet actions()}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatBytes, totalSize, type OfferedFile } from "@drop/protocol/client";
   import { countFiles } from "../transfer/countFiles";
+  import type { FileSaver } from "../transfer/fileSaver.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import SaveButton from "./SaveButton.svelte";
 
@@ -8,11 +9,13 @@
     files: Pick<OfferedFile, "name" | "size">[];
     /** The files that can be saved, in the order of the list. */
     receivedFiles?: File[];
+    /** Saves the received files. */
+    saver?: FileSaver;
     /** How many files, from the start of the list, the other device has confirmed. */
     confirmedCount?: number;
   }
 
-  const { files, receivedFiles = [], confirmedCount = 0 }: Props = $props();
+  const { files, receivedFiles = [], saver, confirmedCount = 0 }: Props = $props();
 
   const rows = $derived(files.map(({ name, size }, index) => ({ name, size, receivedFile: receivedFiles[index], isConfirmed: index < confirmedCount })));
 
@@ -39,8 +42,8 @@
           <span class="name">{name}</span>
           <span class="size">{formatBytes(size)}</span>
         </span>
-        {#if receivedFile}
-          <SaveButton file={receivedFile} {name} />
+        {#if receivedFile && saver}
+          <SaveButton {name} isSaved={saver.isSaved(receivedFile)} onsave={() => saver.save({ file: receivedFile, name })} />
         {:else if isConfirmed}
           <span class="tick"><Icon name="check" /></span>
         {/if}

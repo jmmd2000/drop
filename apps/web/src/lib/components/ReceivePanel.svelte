@@ -4,6 +4,7 @@
   import { canStoreFiles, hasSpaceFor } from "../storage/privateStorage";
   import { clearTabStorage, prepareTabStorage } from "../storage/tabStorage";
   import { describeCodeProblem } from "../transfer/codeProblems";
+  import { FileSaver } from "../transfer/fileSaver.svelte";
   import { messageForFailure, PEER_QUIET } from "../transfer/failureMessages";
   import { progressShare } from "../transfer/progressShare";
   import { ReceiveTransfer, type ReceiveStage } from "../transfer/receiveTransfer.svelte";
@@ -58,6 +59,10 @@
     failed: "Not received",
   };
 
+  let saver = $state.raw(new FileSaver());
+  const savableFiles = $derived((transfer?.receivedFiles ?? []).map((file, index) => ({ file, name: files[index]?.name ?? file.name })));
+  const canSaveAll = $derived(savableFiles.length > 1 && savableFiles.some(({ file }) => !saver.isSaved(file)));
+
   const isPeerQuiet = $derived(stage?.name === "receiving" && stage.isPeerQuiet);
   const isTooBig = $derived(stage?.name === "offered" && hasSpace === false);
 
@@ -105,6 +110,8 @@
   async function startAgain(): Promise<void> {
     section.focus();
     transfer = null;
+    saver.release();
+    saver = new FileSaver();
     code = "";
     await clearTabStorage();
   }
@@ -125,6 +132,7 @@
       share={stage.name === "receiving" ? progressShare(stage.progress) : null}
       {files}
       receivedFiles={transfer.receivedFiles}
+      {saver}
     >
       {#if stage.name === "receiving"}
         <TransferProgress label="Receiving" progress={stage.progress} isMoving={!isPeerQuiet} />
@@ -139,6 +147,9 @@
             <Button variant="secondary" onclick={() => transfer?.answer(false)}>Decline</Button>
           {/if}
         {:else if stage.name === "finished" || stage.name === "declined" || stage.name === "failed"}
+          {#if canSaveAll}
+            <Button onclick={() => saver.saveAll(savableFiles)}>Save all</Button>
+          {/if}
           <Button variant="secondary" onclick={startAgain}>Receive more</Button>
         {:else}
           <Button variant="secondary" onclick={() => transfer?.cancel()}>Cancel</Button>

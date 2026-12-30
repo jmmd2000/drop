@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { OfferedFile } from "@drop/protocol/client";
   import type { Snippet } from "svelte";
+  import type { FileSaver } from "../transfer/fileSaver.svelte";
   import Card from "./Card.svelte";
   import FileList from "./FileList.svelte";
   import MainPanel from "./MainPanel.svelte";
@@ -18,12 +19,13 @@
     showsCode?: boolean;
     files: Pick<OfferedFile, "name" | "size">[];
     receivedFiles?: File[];
+    saver?: FileSaver;
     confirmedCount?: number;
     children?: Snippet;
     actions: Snippet;
   }
 
-  const { title, detail, isDone = false, isStopped = false, share = null, showsCode = false, files, receivedFiles, confirmedCount, children, actions }: Props = $props();
+  const { title, detail, isDone = false, isStopped = false, share = null, showsCode = false, files, receivedFiles, saver, confirmedCount, children, actions }: Props = $props();
 
   let element: HTMLElement;
   let actionsElement: HTMLElement;
@@ -57,7 +59,7 @@
       </MainPanel>
     {/snippet}
     {#snippet side()}
-      <Card><FileList {files} {receivedFiles} {confirmedCount} /></Card>
+      <Card><FileList {files} {receivedFiles} {saver} {confirmedCount} /></Card>
     {/snippet}
   </TwoPanels>
   <div class={["actions", { isStopped }]} tabindex="-1" bind:this={actionsElement}>{@render actions()}</div>

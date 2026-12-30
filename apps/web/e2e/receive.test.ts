@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { Page } from "@playwright/test";
+import type { Download, Page } from "@playwright/test";
 import type { CommandLine } from "./commandLine";
 import { OWNER_PASSWORD } from "./site";
 import { dropFiles, expect, test } from "./test";
@@ -175,4 +175,25 @@ test("files that are dropped on the page during a receive are not sent", async (
   await expect(panel.stage).toHaveText("Received");
   await panel.press("Receive more");
   await expect(ownerPage.getByLabel("Choose files")).toBeAttached();
+});
+
+test("every file can be saved with one press, and one that is saved already is left out", async ({ page, commandLine }) => {
+  const files = { "a.bin": randomBytes(200_000), "b.bin": randomBytes(1000), "c.bin": randomBytes(300_000) };
+  const code = await sendFromCommandLine(commandLine, files);
+  await page.goto(`/#${code}`);
+  const panel = receivePanel(page);
+  await panel.press("Accept");
+  await expect(panel.stage).toHaveText("Received");
+  await panel.save("b.bin");
+
+  const downloads: Download[] = [];
+  page.on("download", download => downloads.push(download));
+  await panel.press("Save all");
+  await expect(page.getByRole("button", { name: /^Saved / })).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Save all" })).toHaveCount(0);
+  await expect.poll(() => downloads.map(download => download.suggestedFilename())).toEqual(["a.bin", "c.bin"]);
+  for (const download of downloads) {
+    const content = files[download.suggestedFilename() as keyof typeof files];
+    expect((await readFile(await download.path())).equals(content)).toBe(true);
+  }
 });

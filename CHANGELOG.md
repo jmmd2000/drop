@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.53.1] - 2026-12-30
+## [1.0.0] - 2026-12-30
 
 The first public release.
 
@@ -14,4 +14,4 @@ The first public release.
 - An Android app that takes files from the share menu.
 - The `drop` command for the terminal.
 
-[0.53.1]: https://github.com/jmmd2000/drop/releases/tag/v0.53.1
+[1.0.0]: https://github.com/jmmd2000/drop/releases/tag/v1.0.0

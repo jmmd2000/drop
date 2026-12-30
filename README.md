@@ -143,6 +143,8 @@ drop login --server drop.example.com
 
 `drop receive` and `drop send --to` do not need a sign-in. If you are not signed in, add `--server drop.example.com`, or use the full link instead of the code.
 
+An invite works only in a browser. A guest cannot make a code from the command line.
+
 ## Stack
 
 - TypeScript, in a pnpm workspace on Node 26

@@ -47,6 +47,7 @@ export function createMemorySinks(beforeWrite: () => Promise<void> = async () =>
       },
       async discard() {
         entry.state = "discarded";
+        entry.chunks = [];
       },
     };
   };

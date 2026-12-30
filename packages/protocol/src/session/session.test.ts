@@ -5,7 +5,7 @@ import { CHUNK_BYTES } from "../format/frames";
 import type { OfferedFile } from "../format/peerMessages";
 import { createMemorySinks, createMemorySource } from "../testing/memoryFiles";
 import { createTransportPair } from "../testing/memoryTransports";
-import type { FileSource, TransferEvent } from "./files";
+import type { FileSource, SinkFactory, TransferEvent } from "./files";
 import { meetAsReceiver, meetAsSender } from "./meeting";
 import type { PeerChannel } from "./peerChannel";
 import { receiveFiles, type ReceiveOptions } from "./receiving";
@@ -103,6 +103,42 @@ describe("a transfer", () => {
 
     startWriting();
     await expect(Promise.all([sending, receiving])).resolves.toEqual([undefined, true]);
+  });
+});
+
+describe("a file that has arrived whole stays", () => {
+  /** Runs both sides, and calls back once the receiver has kept the file and before it confirms it. */
+  async function interruptAfterKeeping(interrupt: (sender: Transport, receiver: AbortController) => void) {
+    const [senderSide, receiverSide] = createTransportPair();
+    const controller = new AbortController();
+    const { stored, createSink } = createMemorySinks();
+    const createInterruptedSink: SinkFactory = async (offered, fileNumber) => {
+      const sink = await createSink(offered, fileNumber);
+      const finish = async () => {
+        await sink.finish();
+        interrupt(senderSide, controller);
+      };
+      return { ...sink, finish };
+    };
+    const events: TransferEvent[] = [];
+    const sending = sendFiles({ transport: senderSide, code: CODE, files: [file], onEvent: ignoreEvents });
+    const receiving = receiveFiles({ transport: receiverSide, code: CODE, decide: async () => createInterruptedSink, signal: controller.signal, onEvent: event => events.push(event) });
+    const [, received] = await Promise.allSettled([sending, receiving]);
+    return { received, kept: stored[0], lastEvent: events.at(-1) };
+  }
+
+  test("when the connection ends before it is confirmed", async () => {
+    const { received, kept, lastEvent } = await interruptAfterKeeping(sender => void sender.close());
+    expect(received).toMatchObject({ status: "rejected", reason: { code: "peerLeft" } });
+    expect(kept?.content).toEqual(file.content);
+    expect(lastEvent).toMatchObject({ type: "fileFinished", fileNumber: 0 });
+  });
+
+  test("when the receiver cancels before it is confirmed", async () => {
+    const { received, kept, lastEvent } = await interruptAfterKeeping((_sender, receiver) => receiver.abort());
+    expect(received).toMatchObject({ status: "rejected", reason: { code: "cancelled" } });
+    expect(kept?.content).toEqual(file.content);
+    expect(lastEvent).toMatchObject({ type: "fileFinished", fileNumber: 0 });
   });
 });
 

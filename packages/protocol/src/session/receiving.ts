@@ -31,24 +31,30 @@ class FileReceiver {
     this.quietTimer = new StallTimer(quietMs, () => onEvent({ type: "peerQuiet" }));
   }
 
-  /** Receives one file into its sink. The sink keeps the file only if every check passes. */
+  /** Receives one file and confirms it. The file stays when only the confirmation fails. */
   async receiveFile(file: OfferedFile, fileNumber: number, sink: FileSink): Promise<void> {
-    try {
-      const hash = await this.receiveContent(file, fileNumber, sink);
-      await save(file, () => sink.finish());
-      await this.channel.send({ type: "fileReceived", fileNumber, hash });
-      this.onEvent({ type: "fileFinished", fileNumber, hash });
-    } catch (error) {
-      // The first error is the one that says what went wrong.
-      await sink.discard().catch(() => undefined);
-      throw error;
-    }
+    const hash = await this.keepFile(file, fileNumber, sink);
+    this.onEvent({ type: "fileFinished", fileNumber, hash });
+    await this.channel.send({ type: "fileReceived", fileNumber, hash });
   }
 
   /** Answers the sender's last message. */
   async finish(): Promise<void> {
     await this.waitForSender(this.channel.expect("done"));
     await this.channel.send({ type: "done" });
+  }
+
+  /** Receives one file into its sink, and resolves with its hash. The sink keeps the file only if every check passes. */
+  private async keepFile(file: OfferedFile, fileNumber: number, sink: FileSink): Promise<string> {
+    try {
+      const hash = await this.receiveContent(file, fileNumber, sink);
+      await save(file, () => sink.finish());
+      return hash;
+    } catch (error) {
+      // The first error is the one that says what went wrong.
+      await sink.discard().catch(() => undefined);
+      throw error;
+    }
   }
 
   private async receiveContent(file: OfferedFile, fileNumber: number, sink: FileSink): Promise<string> {

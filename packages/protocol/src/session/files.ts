@@ -14,7 +14,7 @@ export interface FileSink {
   write(chunk: Uint8Array<ArrayBuffer>): Promise<void>;
   /** Keeps the file. The session calls this only after the file has passed its checks. */
   finish(): Promise<void>;
-  /** Removes whatever was written. */
+  /** Removes whatever was written. The session never calls this after the file is kept. */
   discard(): Promise<void>;
 }
 
@@ -36,7 +36,7 @@ export type TransferEvent =
   | ({ type: "progress" } & Progress)
   /** This side has waited a while for the other one. The next progress means that it's back. */
   | { type: "peerQuiet" }
-  /** Both sides have the same file. The hash is its SHA-256 as hex. */
+  /** The receiver has the whole file. On the sending side, the receiver has confirmed it. The hash is its SHA-256 as hex. */
   | { type: "fileFinished"; fileNumber: number; hash: string };
 
 function describe(error: unknown): string {

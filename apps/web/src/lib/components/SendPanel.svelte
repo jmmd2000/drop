@@ -1,5 +1,6 @@
 <script lang="ts">
   import { messageForFailure, PEER_QUIET } from "../transfer/failureMessages";
+  import type { PickedItem } from "../transfer/pickedFiles";
   import { progressShare } from "../transfer/progressShare";
   import { SendTransfer, type SendStage } from "../transfer/sendTransfer.svelte";
   import Button from "./Button.svelte";
@@ -11,6 +12,10 @@
   import TransferStage from "./TransferStage.svelte";
 
   interface Props {
+    /** Files that are already picked. They go once the person says so. */
+    readyItems?: PickedItem[] | null;
+    /** Called when they are sent or cancelled. */
+    onreadyend?: () => void;
     /** The send that is on the page. */
     transfer: SendTransfer | null;
     /** The code of someone who asked for files. They get the files, and no new code is made. */
@@ -29,7 +34,7 @@
     onend?: () => void;
   }
 
-  let { transfer = $bindable(), requestCode, onrequestend, detail, maxBytes, blockedReason, ignoresDrops, onend }: Props = $props();
+  let { readyItems = null, onreadyend, transfer = $bindable(), requestCode, onrequestend, detail, maxBytes, blockedReason, ignoresDrops, onend }: Props = $props();
 
   const stage = $derived(transfer?.stage ?? null);
   const items = $derived(transfer?.items ?? []);
@@ -62,6 +67,12 @@
     return isPeerQuiet ? PEER_QUIET.title : STATUS[stage.name];
   });
   const stageDetail = $derived(stage ? describeStage(stage) : undefined);
+
+  function sendReady(): void {
+    if (!readyItems) return;
+    transfer = new SendTransfer(readyItems);
+    onreadyend?.();
+  }
 
   function startAgain(): void {
     section.focus();
@@ -101,6 +112,13 @@
         {:else}
           <Button variant="secondary" onclick={() => transfer?.cancel()}>Cancel</Button>
         {/if}
+      {/snippet}
+    </TransferStage>
+  {:else if readyItems}
+    <TransferStage title="Send these files?" files={readyItems} sentFiles={readyItems.map(item => (item instanceof File ? item : undefined))}>
+      {#snippet actions()}
+        <Button onclick={sendReady}>Send</Button>
+        <Button variant="secondary" onclick={onreadyend}>Cancel</Button>
       {/snippet}
     </TransferStage>
   {:else if blockedReason}

@@ -10,6 +10,7 @@
   const PAGES: Record<string, Component> = {
     "/": Home,
     "/invite": Invite,
+    "/share": Home,
     ...Object.fromEntries(SETTINGS_SECTIONS.map(({ address }) => [address, Settings])),
     "/sign-in": SignIn,
   };

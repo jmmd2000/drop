@@ -7,6 +7,8 @@
   import PageLayout from "../lib/components/PageLayout.svelte";
   import ReceivePanel from "../lib/components/ReceivePanel.svelte";
   import SendPanel from "../lib/components/SendPanel.svelte";
+  import { shareAtLoad } from "../lib/openedShare";
+  import { checkPickedFiles, type PickedItem } from "../lib/transfer/pickedFiles";
   import { progressShare } from "../lib/transfer/progressShare";
   import type { ReceiveTransfer } from "../lib/transfer/receiveTransfer.svelte";
   import type { SendTransfer } from "../lib/transfer/sendTransfer.svelte";
@@ -54,7 +56,35 @@
     whoAmI = await getWhoAmI();
   }
 
-  void whoAmIAtLoad.then(answer => (whoAmI = answer));
+  /** What another app shared, until it's sent or cancelled. */
+  let sharedItems = $state.raw<PickedItem[] | null>(null);
+  let shareProblem = $state<string | null>(null);
+
+  /** Why this person can't send anything now, or null when they can. */
+  function whyBlocked(person: WhoAmI): string | null {
+    if (person.role === "nobody") return "You need an invite to send. If this is your server, sign in and share them again.";
+    if (person.role === "guest") return BLOCKED_REASONS[person.invite.state] ?? null;
+    return person.isPaused ? "New transfers are paused." : null;
+  }
+
+  async function openShare(person: WhoAmI): Promise<void> {
+    const share = await shareAtLoad;
+    if (!share) return;
+    if (!share.ok) {
+      shareProblem = share.problem;
+      return;
+    }
+    shareProblem = whyBlocked(person);
+    if (shareProblem) return;
+    const checked = checkPickedFiles(share.files, person.role === "guest" ? person.invite.maxBytesPerSend : Infinity);
+    if (checked.ok) sharedItems = checked.items;
+    else shareProblem = checked.problem;
+  }
+
+  void whoAmIAtLoad.then(async answer => {
+    await openShare(answer);
+    whoAmI = answer;
+  });
 </script>
 
 <PageLayout {title}>
@@ -62,14 +92,20 @@
   {#if !isSecureContext}
     <!-- Browsers only allow encryption on a secure address. -->
     <MainPanel headingLevel={2} title="Drop needs a secure address" detail="Open it with https." isStopped />
+  {:else if shareProblem}
+    <MainPanel headingLevel={2} title="These files can't be sent" detail={shareProblem} isStopped>
+      <span class="action"><Button onclick={() => (shareProblem = null)}>Close</Button></span>
+    </MainPanel>
   {:else}
-    <div class={{ isTwoColumns: whoAmI?.role === "owner" && !isPaused && !send && !receive && !requestCode }}>
+    <div class={{ isTwoColumns: whoAmI?.role === "owner" && !sharedItems && !isPaused && !send && !receive && !requestCode }}>
       {#if requestCode}
         <div><SendPanel bind:transfer={send} {requestCode} onrequestend={() => (requestCode = null)} /></div>
       {:else if whoAmI?.role === "guest"}
         <div hidden={receive !== null}>
           <SendPanel
             bind:transfer={send}
+            readyItems={sharedItems}
+            onreadyend={() => (sharedItems = null)}
             detail={describeInvite(whoAmI.invite)}
             maxBytes={whoAmI.invite.maxBytesPerSend}
             blockedReason={BLOCKED_REASONS[whoAmI.invite.state]}
@@ -80,21 +116,27 @@
       {:else if isPaused && !send}
         <div hidden={receive !== null}>
           <MainPanel headingLevel={2} title="New transfers are paused" detail={hasResumeFailed ? "They can't be resumed right now. Try again." : undefined} isStopped>
-            <span class="resume"><Button onclick={resume}>Resume</Button></span>
+            <span class="action"><Button onclick={resume}>Resume</Button></span>
           </MainPanel>
         </div>
       {:else if whoAmI?.role === "owner"}
         <div hidden={receive !== null}>
-          <SendPanel bind:transfer={send} detail={canDrop ? "Drop files or a folder anywhere on the page" : undefined} ignoresDrops={receive !== null} />
+          <SendPanel
+            bind:transfer={send}
+            readyItems={sharedItems}
+            onreadyend={() => (sharedItems = null)}
+            detail={canDrop ? "Drop files or a folder anywhere on the page" : undefined}
+            ignoresDrops={receive !== null}
+          />
         </div>
       {/if}
 
-      <div class={{ isSmall: !receive && whoAmI?.role !== "nobody" }} hidden={whoAmI === null || send !== null || requestCode !== null}>
+      <div class={{ isSmall: !receive && whoAmI?.role !== "nobody" }} hidden={whoAmI === null || send !== null || sharedItems !== null || requestCode !== null}>
         <ReceivePanel
           bind:transfer={receive}
           isSending={send !== null || requestCode !== null}
           isMain={whoAmI?.role === "nobody"}
-          canAsk={whoAmI?.role === "owner" && !isPaused}
+          canAsk={whoAmI?.role === "owner" && !isPaused && !sharedItems}
           onrequestcode={code => (requestCode = code)}
         />
       </div>
@@ -142,7 +184,7 @@
     }
   }
 
-  .resume {
+  .action {
     margin-block-start: auto;
   }
 

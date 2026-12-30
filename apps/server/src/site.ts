@@ -41,6 +41,11 @@ export function createSite(sitePath: string): Hono {
   });
   // Where the invites were before the settings page.
   site.get("/invites", context => context.redirect("/settings"));
+  // Shared files belong with the service worker, on the device. If a browser has lost it, nothing of what comes is read.
+  site.post("/share", context => {
+    context.header("Connection", "close");
+    return context.redirect("/share", 303);
+  });
   site.use("*", serveStatic({ root: sitePath }));
   // Every page is the same file, which picks what to show from the address.
   site.get("*", serveStatic({ root: sitePath, path: "index.html" }));

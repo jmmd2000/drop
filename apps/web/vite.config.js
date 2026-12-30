@@ -11,6 +11,13 @@ export default defineConfig({
   build: {
     // Small files would otherwise become data: URLs, which the content security policy blocks.
     assetsInlineLimit: 0,
+    rolldownOptions: {
+      input: ["index.html", "src/serviceWorker.ts"],
+      output: {
+        // A browser finds a new service worker by its address, so that one can't have a hash in it.
+        entryFileNames: ({ name }) => (name === "serviceWorker" ? "serviceWorker.js" : "assets/[name]-[hash].js"),
+      },
+    },
   },
   server: {
     proxy: { "/api": proxyToServer, "/ws": proxyToServer },

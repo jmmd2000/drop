@@ -56,3 +56,9 @@ test.each(["/../package.json", "/%2e%2e/package.json", "/..%2fpackage.json"])("n
   const body = await (await get(address)).text();
   expect(body).not.toContain("version");
 });
+
+test("a share that reaches the server is sent back to the page, and is never read", async () => {
+  const response = await fetch(`http://localhost:${app.port}/share`, { method: "POST", body: "a file", redirect: "manual" });
+  expect(response.status).toBe(303);
+  expect(response.headers.get("location")).toBe("/share");
+});

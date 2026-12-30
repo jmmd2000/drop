@@ -11,7 +11,7 @@
     /** Something ended or is in the way, so the panel loses its colour. */
     isStopped?: boolean;
     /** Where the mark goes when there is little width. None leaves it out at every width. */
-    markPlace?: "bottom" | "aboveButtons" | "top" | "none";
+    markPlace?: "bottom" | "aboveButtons" | "aboveForm" | "top" | "none";
     /** How much of the mark is filled, from 0 to 1. */
     markFilled?: number;
     isTicked?: boolean;
@@ -36,6 +36,7 @@
   .panel {
     --mark-empty: var(--colour-panel-mark);
     --mark-filled: var(--colour-panel-mark-filled);
+    --form-height: 7rem;
 
     position: relative;
     container-type: inline-size;
@@ -114,9 +115,22 @@
     }
   }
 
+  /* A form across the bottom of a panel that shares the page leaves no room for it on a phone. */
+  .panel > .aboveForm {
+    display: none;
+  }
+
   @media (56rem <= width < 70rem) {
     .panel > .mark {
       block-size: min(44cqi, 100% - 2 * var(--space-panel));
+    }
+  }
+
+  @media (width >= 56rem) {
+    .panel > .aboveForm {
+      display: block;
+      inset-block: var(--space-panel) auto;
+      block-size: min(44cqi, 100% - 2 * var(--space-panel) - var(--form-height));
     }
   }
 

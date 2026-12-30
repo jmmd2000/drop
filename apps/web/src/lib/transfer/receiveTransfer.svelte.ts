@@ -1,6 +1,7 @@
 import type { OfferedFile, Progress, RetryReason, TransferEvent } from "@drop/protocol/client";
 import { TAB_ID } from "../storage/tabStorage";
 import type { Failure, MessageFromWorker } from "./messages";
+import type { FileRow } from "./receivedFiles.svelte";
 import { TransferRunner } from "./transferRunner";
 
 /** Where a receive is. Each stage holds only what the page shows in it. */
@@ -22,6 +23,11 @@ export class ReceiveTransfer {
   files = $state.raw<OfferedFile[]>([]);
   /** Each file that has arrived and passed its check, in the order of the offer. They stay after a later file fails. */
   receivedFiles = $state.raw<File[]>([]);
+  readonly rows = $derived(this.files.map(({ name, size }, index): FileRow => ({ id: `${this.id}-${index}`, name, size, receivedFile: this.receivedFiles[index] })));
+  /** Nothing more happens in it. */
+  readonly isOver = $derived(["finished", "declined", "failed"].includes(this.stage.name));
+  wasAccepted = false;
+  private readonly id = crypto.randomUUID();
   private readonly runner = new TransferRunner(message => this.handleMessage(message));
   private onStage: () => void = () => undefined;
 
@@ -84,6 +90,7 @@ export class ReceiveTransfer {
         this.stage = { name: "waitingForServer", reason: event.reason };
         return;
       case "accepted":
+        this.wasAccepted = true;
         this.stage = { name: "receiving", progress: null, isPeerQuiet: false };
         return;
       case "progress":

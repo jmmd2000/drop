@@ -31,6 +31,7 @@
   let whoAmI = $state.raw<WhoAmI | null>(null);
   let send = $state.raw<SendTransfer | null>(null);
   let receive = $state.raw<ReceiveTransfer | null>(null);
+  let showsKeptFiles = $state(false);
   /** The code of someone who asked for files, while this page sends to them. */
   let requestCode = $state<string | null>(null);
 
@@ -55,6 +56,17 @@
   async function refresh(): Promise<void> {
     whoAmI = await getWhoAmI();
   }
+
+  /** A link that opens on a finished send takes its place. */
+  const isSendOnPage = $derived(send ? send.stage.name !== "finished" : requestCode !== null);
+
+  function closeSend(): void {
+    send = null;
+    requestCode = null;
+  }
+
+  /** The owner has a code beside the send panel, and anyone who can send has their received files there. */
+  const isTwoColumns = $derived((whoAmI?.role === "owner" && !isPaused) || (whoAmI?.role !== "nobody" && showsKeptFiles));
 
   /** What another app shared, until it's sent or cancelled. */
   let sharedItems = $state.raw<PickedItem[] | null>(null);
@@ -87,7 +99,7 @@
   });
 </script>
 
-<PageLayout {title} fitsPhone>
+<PageLayout {title} fitsPhone={!showsKeptFiles}>
   <h1 class="visually-hidden">Drop</h1>
   {#if !isSecureContext}
     <!-- Browsers only allow encryption on a secure address. -->
@@ -97,7 +109,7 @@
       <span class="action"><Button onclick={() => (shareProblem = null)}>Close</Button></span>
     </MainPanel>
   {:else}
-    <div class={{ isTwoColumns: whoAmI?.role === "owner" && !sharedItems && !isPaused && !send && !receive && !requestCode }}>
+    <div class={{ isTwoColumns: isTwoColumns && !sharedItems && !send && !receive && !requestCode }}>
       {#if requestCode}
         <div><SendPanel bind:transfer={send} {requestCode} onrequestend={() => (requestCode = null)} /></div>
       {:else if whoAmI?.role === "guest"}
@@ -134,7 +146,9 @@
       <div class={{ isSmall: !receive && whoAmI?.role !== "nobody" }} hidden={whoAmI === null || send !== null || sharedItems !== null || requestCode !== null}>
         <ReceivePanel
           bind:transfer={receive}
-          isSending={send !== null || requestCode !== null}
+          bind:showsKeptFiles
+          isSending={isSendOnPage}
+          onlink={closeSend}
           isMain={whoAmI?.role === "nobody"}
           canAsk={whoAmI?.role === "owner" && !isPaused && !sharedItems}
           onrequestcode={code => (requestCode = code)}
@@ -171,7 +185,7 @@
     }
   }
 
-  /* The owner's start page also has a code for sending files to it. */
+  /* The second column is for receiving. */
   .isTwoColumns {
     @media (width >= 56rem) {
       display: grid;

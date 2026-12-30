@@ -1,6 +1,7 @@
 <script lang="ts">
   import { messageForFailure, PEER_QUIET } from "../transfer/failureMessages";
   import type { PickedItem } from "../transfer/pickedFiles";
+  import type { FileRow } from "../transfer/receivedFiles.svelte";
   import { progressShare } from "../transfer/progressShare";
   import { SendTransfer, type SendStage } from "../transfer/sendTransfer.svelte";
   import Button from "./Button.svelte";
@@ -40,6 +41,10 @@
   const items = $derived(transfer?.items ?? []);
   const isPeerQuiet = $derived(stage?.name === "sending" && stage.isPeerQuiet);
   const isOver = $derived(stage?.name === "finished" || stage?.name === "failed");
+
+  function describeRow(item: PickedItem, index: number): FileRow {
+    return { id: String(index), name: item.name, size: item.size, sentFile: item instanceof File ? item : undefined, isConfirmed: index < (transfer?.confirmedCount ?? 0) };
+  }
 
   let section: HTMLElement;
 
@@ -91,9 +96,7 @@
       isStopped={stage.name === "failed" || isPeerQuiet}
       share={stage.name === "sending" ? progressShare(stage.progress) : null}
       showsCode={stage.name === "waiting"}
-      files={items}
-      sentFiles={items.map(item => (item instanceof File ? item : undefined))}
-      confirmedCount={transfer.confirmedCount}
+      rows={items.map(describeRow)}
     >
       {#if stage.name === "waiting"}
         <CodeToShare code={stage.code} expiresAt={stage.expiresAt} />
@@ -115,7 +118,7 @@
       {/snippet}
     </TransferStage>
   {:else if readyItems}
-    <TransferStage title="Send these files?" files={readyItems} sentFiles={readyItems.map(item => (item instanceof File ? item : undefined))}>
+    <TransferStage title="Send these files?" rows={readyItems.map(describeRow)}>
       {#snippet actions()}
         <Button onclick={sendReady}>Send</Button>
         <Button variant="secondary" onclick={onreadyend}>Cancel</Button>

@@ -74,6 +74,13 @@ export async function listTabFolders(): Promise<string[]> {
   return folderNames;
 }
 
+/** Removes files that a tab has received. */
+export async function removeReceivedFiles(tabID: string, files: File[]): Promise<void> {
+  const folder = await (await openReceivedFolder()).getDirectoryHandle(tabID, { create: true });
+  // A file from here has its name on the disk, and not the one that the sender gave it.
+  for (const { name } of files) await folder.removeEntry(name);
+}
+
 export async function removeTabFolder(tabID: string): Promise<void> {
   await (await openReceivedFolder()).removeEntry(tabID, { recursive: true });
 }

@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0] - Unreleased
+
+### Added
+
+- Received files stay on the page while more files arrive, until you clear them. After a transfer breaks, you can type a new code under the files that arrived.
+- Files that you saved can be cleared to make space for new ones.
+- The browser asks before you close a page that has files you did not save.
+
+### Changed
+
+- A code link opens on a page where the last transfer has ended.
+
 ## [1.0.2] - 2026-12-30
 
 ### Fixed

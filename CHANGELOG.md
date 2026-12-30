@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.3.0] - Unreleased
+## [1.3.0] - 2026-12-30
 
 ### Added
 
@@ -14,8 +14,6 @@
 
 - A transfer counts as finished when the connection breaks after the last file has arrived.
 - A code link opens on a page where the last transfer has ended.
-
-## [1.0.2] - 2026-12-30
 
 ### Fixed
 
@@ -45,6 +43,6 @@ The first public release.
 - An Android app that takes files from the share menu.
 - The `drop` command for the terminal.
 
-[1.0.2]: https://github.com/jmmd2000/drop/compare/v1.0.1...v1.0.2
+[1.3.0]: https://github.com/jmmd2000/drop/compare/v1.0.1...v1.3.0
 [1.0.1]: https://github.com/jmmd2000/drop/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/jmmd2000/drop/releases/tag/v1.0.0

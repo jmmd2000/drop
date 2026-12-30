@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "description": "End-to-end encrypted file transfer with short codes",
+  "author": "James Doyle",
+  "license": "MIT",
   "scripts": {
     "prepare": "husky",
     "dev": "pnpm --parallel --filter @drop/server --filter @drop/web dev",

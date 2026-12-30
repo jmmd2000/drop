@@ -94,7 +94,8 @@ async function breakSendToOwner(ownerPage: Page, page: Page): Promise<void> {
   await page.goto(`/#${await standingCode(ownerPage).innerText()}`);
   await page.getByLabel("Choose files").setInputFiles(PHOTOS);
   await ownerPage.getByRole("button", { name: "Accept" }).click();
-  await expect(ownerPage.getByRole("button", { name: "Save two.bin" })).toBeVisible();
+  // The small files are far under a megabyte, so a megabyte is part of the large one.
+  await expect(ownerPage.getByText(/^[\d.]+ MB of 45\.0 MB/)).toBeVisible();
   await ownerPage.getByRole("button", { name: "Cancel" }).click();
   await expect(ownerPage.getByRole("heading", { name: "2 of 4 arrived" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "2 of 4 arrived" })).toBeVisible();
@@ -137,7 +138,9 @@ test("a link with a new code sends the missing files, and asks first when they w
   const otherPage = other.pages()[0] ?? (await other.newPage());
   await otherPage.goto("/");
   await otherPage.getByLabel("Choose files").setInputFiles([FILE]);
+  await expect(otherPage.getByText(CODE_PATTERN)).toBeVisible();
   await otherPage.getByRole("button", { name: "Cancel" }).click();
+  await expect(otherPage.getByRole("heading", { name: "Not sent" })).toBeVisible();
   await ownerPage.getByRole("button", { name: "Receive more" }).click();
   const standing = await standingCode(ownerPage).innerText();
   await otherPage.evaluate(hash => (location.href = `/#${hash}`), standing);

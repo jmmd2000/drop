@@ -168,7 +168,8 @@ async function breakInThirdFile(ownerPage: Page, commandLine: CommandLine): Prom
   // An empty file of this size takes no space, so tests that run at the same time aren't slowed down.
   await truncate(path.join(commandLine.folder, "large.bin"), 80_000_000);
   commandLine.run(["receive", await pickFiles(ownerPage, filePaths), "--yes"]);
-  await expect(ownerPage.getByText(/ of 80\.0 MB/)).toBeVisible();
+  // The small files are far under a megabyte, so a megabyte is part of the large one.
+  await expect(ownerPage.getByText(/^[\d.]+ MB of 80\.0 MB/)).toBeVisible();
   commandLine.kill();
   await expect(sendStage(ownerPage)).toHaveText("2 of 4 arrived");
 }
@@ -193,6 +194,7 @@ test("after a break only the missing files go, and the code for them is for typi
 test("a second break keeps what arrived in both tries", async ({ ownerPage, commandLine }) => {
   await breakInThirdFile(ownerPage, commandLine);
   await ownerPage.getByRole("button", { name: "Send the missing 2" }).click();
+  await expect(ownerPage.getByText(CODE_PATTERN)).toBeVisible();
   await ownerPage.getByRole("button", { name: "Cancel" }).click();
   await expect(sendStage(ownerPage)).toHaveText("2 of 4 arrived");
   await expect(ownerPage.getByRole("button", { name: "Send the missing 2" })).toBeVisible();

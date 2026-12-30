@@ -10,6 +10,7 @@ Options:
   -s, --server <site>  The Drop site, such as drop.example.com. DROP_SERVER sets it too,
                        and drop login remembers it
   -y, --yes            Accept the files without asking
+      --no-qr          Leave out the QR code when sending
       --everywhere     Sign out on every device, not only this one
   -h, --help           Show this
   -v, --version        Show the version`;
@@ -27,7 +28,7 @@ export type Command =
   | { name: "version" }
   | { name: "login"; siteURL: string }
   | { name: "logout"; isEverywhere: boolean }
-  | { name: "send"; siteURL: string; filePaths: string[] }
+  | { name: "send"; siteURL: string; filePaths: string[]; showsQRCode: boolean }
   | { name: "receive"; siteURL: string; code: string; acceptWithoutAsking: boolean };
 
 /** Turns what someone typed for a site into its address. Only this computer can be reached without https. */
@@ -57,9 +58,11 @@ export function parseCommand(commandLine: string[], defaults: Defaults): Command
   const { values, positionals } = parseArgs({
     args: commandLine,
     allowPositionals: true,
+    allowNegative: true,
     options: {
       server: { type: "string", short: "s" },
       yes: { type: "boolean", short: "y", default: false },
+      qr: { type: "boolean", default: true },
       everywhere: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
       version: { type: "boolean", short: "v", default: false },
@@ -73,7 +76,7 @@ export function parseCommand(commandLine: string[], defaults: Defaults): Command
   if (name === "login" && rest.length === 0) return { name: "login", siteURL: requireSite(site) };
   if (name === "logout" && rest.length === 0) return { name: "logout", isEverywhere: values.everywhere };
   if (name === "send" && rest.length > 0) {
-    return { name: "send", siteURL: requireSite(site), filePaths: rest };
+    return { name: "send", siteURL: requireSite(site), filePaths: rest, showsQRCode: values.qr };
   }
   if (name === "receive" && rest.length > 0) {
     // A code can be typed with spaces, and then it arrives as several arguments.

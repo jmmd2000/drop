@@ -53,6 +53,9 @@ importers:
       '@drop/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      uqr:
+        specifier: 0.1.3
+        version: 0.1.3
     devDependencies:
       '@types/node':
         specifier: 26.6.12
@@ -60,6 +63,9 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      jsqr:
+        specifier: 1.4.0
+        version: 1.4.0
       tsx:
         specifier: 4.23.16
         version: 4.23.16

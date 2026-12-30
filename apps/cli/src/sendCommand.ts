@@ -2,9 +2,10 @@ import { sendOverRelay, type TransferEvent } from "@drop/protocol/client";
 import { cancelOnInterrupt } from "./cancelling";
 import { openSource } from "./localFiles";
 import { PEER_QUIET, printResult, printStatus, ProgressLine } from "./output";
+import { printQRCode } from "./terminalQRCode";
 
 /** Offers files under a new code, and sends them to whoever joins with it. */
-export async function runSend(siteURL: string, filePaths: string[], token: string | undefined): Promise<void> {
+export async function runSend(siteURL: string, filePaths: string[], showsQRCode: boolean, token: string | undefined): Promise<void> {
   const files = await Promise.all(filePaths.map(openSource));
   const progressLine = new ProgressLine();
 
@@ -14,6 +15,7 @@ export async function runSend(siteURL: string, filePaths: string[], token: strin
         printResult(event.code);
         printStatus(`On the other device, run: drop receive ${event.code}`);
         printStatus(`Or open ${siteURL}/#${event.code}`);
+        if (showsQRCode) printQRCode(`${siteURL}/#${event.code}`);
         return;
       case "waitingForServer":
         // Only a receiver waits for the server.

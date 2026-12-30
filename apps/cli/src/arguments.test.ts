@@ -20,7 +20,7 @@ describe("parseCommand", () => {
   test("takes the server from the option, then the environment, then the sign-in", () => {
     const signedInSite = "https://one.example.com";
     const environmentSite = "two.example.com";
-    expect(parseCommand(["send", "a.txt"], { signedInSite })).toEqual({ name: "send", siteURL: "https://one.example.com", filePaths: ["a.txt"] });
+    expect(parseCommand(["send", "a.txt"], { signedInSite })).toEqual({ name: "send", siteURL: "https://one.example.com", filePaths: ["a.txt"], showsQRCode: true });
     expect(parseCommand(["send", "a.txt"], { signedInSite, environmentSite })).toMatchObject({ siteURL: "https://two.example.com" });
     expect(parseCommand(["send", "a.txt", "-s", "three.example.com"], { signedInSite, environmentSite })).toMatchObject({ siteURL: "https://three.example.com" });
   });

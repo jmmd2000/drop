@@ -23,7 +23,7 @@ async function runCommand(command: Command, signIn: SignIn | null): Promise<void
       return;
     case "send":
       // The token is only for the site that gave it.
-      await runSend(command.siteURL, command.filePaths, signIn?.siteURL === command.siteURL ? signIn.token : undefined);
+      await runSend(command.siteURL, command.filePaths, command.showsQRCode, signIn?.siteURL === command.siteURL ? signIn.token : undefined);
       return;
     case "receive":
       await runReceive(command.siteURL, command.code, command.acceptWithoutAsking);

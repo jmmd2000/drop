@@ -1,6 +1,6 @@
 {
   "name": "drop",
-  "version": "0.47.0",
+  "version": "0.47.1",
   "private": true,
   "type": "module",
   "description": "End-to-end encrypted file transfer with short codes",

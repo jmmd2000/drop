@@ -2,12 +2,15 @@ import { version } from "../../../package.json";
 import { parseCommand, USAGE, type Command } from "./arguments";
 import { messageForError } from "./errorMessages";
 import { printResult, printStatus } from "./output";
-import { runReceive } from "./receiveCommand";
+import { runReceive, runRequest } from "./receiveCommand";
 import { readSignIn, type SignIn } from "./savedSignIn";
-import { runSend } from "./sendCommand";
+import { runAnswerRequest, runSend } from "./sendCommand";
 import { runLogin, runLogout } from "./signInCommands";
 
 async function runCommand(command: Command, signIn: SignIn | null): Promise<void> {
+  // The token is only for the site that gave it.
+  const tokenFor = (siteURL: string): string | undefined => (signIn?.siteURL === siteURL ? signIn.token : undefined);
+
   switch (command.name) {
     case "help":
       printResult(USAGE);
@@ -22,8 +25,13 @@ async function runCommand(command: Command, signIn: SignIn | null): Promise<void
       await runLogout(signIn, command.isEverywhere);
       return;
     case "send":
-      // The token is only for the site that gave it.
-      await runSend(command.siteURL, command.filePaths, command.showsQRCode, signIn?.siteURL === command.siteURL ? signIn.token : undefined);
+      await runSend(command.siteURL, command.filePaths, command.showsQRCode, tokenFor(command.siteURL));
+      return;
+    case "answerRequest":
+      await runAnswerRequest(command.siteURL, command.filePaths, command.code);
+      return;
+    case "request":
+      await runRequest(command.siteURL, command.showsQRCode, command.acceptWithoutAsking, tokenFor(command.siteURL));
       return;
     case "receive":
       await runReceive(command.siteURL, command.code, command.acceptWithoutAsking);

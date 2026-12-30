@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { PROTOCOL_VERSION, serverMessageSchema, type ServerMessage } from "@drop/protocol/server";
+import { PROTOCOL_VERSION, serverMessageSchema, type ServerMessage, type TransferRole } from "@drop/protocol/server";
 import { WebSocket, type ClientOptions } from "ws";
 import type { TestApp } from "./startTestApp";
 
@@ -49,13 +49,13 @@ export class TestClient {
     this.socket.send(JSON.stringify(message));
   }
 
-  sendClaim(token: string | undefined = this.ownerToken): void {
-    this.sendJSON({ type: "claim", version: PROTOCOL_VERSION, token });
+  sendClaim(token: string | undefined = this.ownerToken, role?: TransferRole): void {
+    this.sendJSON({ type: "claim", version: PROTOCOL_VERSION, token, role });
   }
 
   /** Claims a room as the owner, and gives its number. */
-  async claim(): Promise<string> {
-    this.sendClaim();
+  async claim(role?: TransferRole): Promise<string> {
+    this.sendClaim(this.ownerToken, role);
     while (true) {
       const [message] = this.messages;
       if (message?.type === "claimed") return message.roomNumber;
@@ -64,7 +64,7 @@ export class TestClient {
     }
   }
 
-  join(roomNumber: string): void {
-    this.sendJSON({ type: "join", version: PROTOCOL_VERSION, roomNumber });
+  join(roomNumber: string, role?: TransferRole): void {
+    this.sendJSON({ type: "join", version: PROTOCOL_VERSION, roomNumber, role });
   }
 }

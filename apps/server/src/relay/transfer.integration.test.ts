@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { DropError, receiveOverRelay, sendOverRelay, type FileSource, type SinkFactory } from "@drop/protocol/client";
+import { answerRequestOverRelay, DropError, receiveOverRelay, requestOverRelay, sendOverRelay, type FileSource, type SinkFactory } from "@drop/protocol/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { startTestApp, type TestApp } from "../testing/startTestApp";
 import { TestClient } from "../testing/testClient";
@@ -257,4 +257,20 @@ describe("a server with no space", () => {
     const receiving = receiveOverRelay({ siteURL, code, signal: controller.signal, decide: async () => null, onEvent: event => event.type === "waitingForServer" && controller.abort() });
     await expect(receiving).rejects.toMatchObject({ code: "cancelled" });
   });
+});
+
+test("someone who isn't signed in sends a file to the owner who asked for it", async () => {
+  const content = randomBytes(2_000_000);
+  const received: Uint8Array[] = [];
+  const createSink: SinkFactory = async () => ({ write: async chunk => void received.push(chunk), finish: async () => undefined, discard: async () => undefined });
+  let requesting: Promise<boolean> = Promise.resolve(false);
+  const code = await new Promise<string>((resolve, reject) => {
+    requesting = requestOverRelay({ siteURL, token: app.ownerToken, decide: async () => createSink, onEvent: event => event.type === "codeReady" && resolve(event.code) });
+    requesting.catch(reject);
+  });
+
+  await expect(receiveOverRelay({ siteURL, code, decide: async () => null, onEvent: ignoreEvents })).rejects.toMatchObject({ code: "sameRole" });
+  await answerRequestOverRelay({ siteURL, code, files: [createSource(content)], onEvent: ignoreEvents });
+  await expect(requesting).resolves.toBe(true);
+  expect(Buffer.concat(received).equals(content)).toBe(true);
 });

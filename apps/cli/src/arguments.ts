@@ -4,13 +4,16 @@ export const USAGE = `Usage:
   drop login --server <site>
   drop logout [--everywhere]
   drop send <file or folder> [...]
+  drop send <file or folder> [...] --to <code or link>
   drop receive <code or link>
+  drop request
 
 Options:
   -s, --server <site>  The Drop site, such as drop.example.com. DROP_SERVER sets it too,
                        and drop login remembers it
   -y, --yes            Accept the files without asking
-      --no-qr          Leave out the QR code when sending
+  -t, --to <code>      Send to someone who asked for files with drop request
+      --no-qr          Leave out the QR code
       --everywhere     Sign out on every device, not only this one
   -h, --help           Show this
   -v, --version        Show the version`;
@@ -29,7 +32,9 @@ export type Command =
   | { name: "login"; siteURL: string }
   | { name: "logout"; isEverywhere: boolean }
   | { name: "send"; siteURL: string; filePaths: string[]; showsQRCode: boolean }
-  | { name: "receive"; siteURL: string; code: string; acceptWithoutAsking: boolean };
+  | { name: "answerRequest"; siteURL: string; filePaths: string[]; code: string }
+  | { name: "receive"; siteURL: string; code: string; acceptWithoutAsking: boolean }
+  | { name: "request"; siteURL: string; showsQRCode: boolean; acceptWithoutAsking: boolean };
 
 /** Turns what someone typed for a site into its address. Only this computer can be reached without https. */
 export function parseSiteURL(site: string): string {
@@ -53,6 +58,12 @@ function parseLink(input: string): { site: string; code: string } | null {
   return url.hash ? { site: url.origin, code: url.hash.slice(1) } : null;
 }
 
+/** A link names its own site. A code by itself is for the usual one. */
+function readCode(input: string, usualSite: string | undefined): { siteURL: string; code: string } {
+  const link = parseLink(input);
+  return { siteURL: requireSite(link?.site ?? usualSite), code: link?.code ?? input };
+}
+
 /** Reads the command line. Throws a message for the person when it doesn't make sense. */
 export function parseCommand(commandLine: string[], defaults: Defaults): Command {
   const { values, positionals } = parseArgs({
@@ -61,6 +72,7 @@ export function parseCommand(commandLine: string[], defaults: Defaults): Command
     allowNegative: true,
     options: {
       server: { type: "string", short: "s" },
+      to: { type: "string", short: "t" },
       yes: { type: "boolean", short: "y", default: false },
       qr: { type: "boolean", default: true },
       everywhere: { type: "boolean", default: false },
@@ -76,13 +88,15 @@ export function parseCommand(commandLine: string[], defaults: Defaults): Command
   if (name === "login" && rest.length === 0) return { name: "login", siteURL: requireSite(site) };
   if (name === "logout" && rest.length === 0) return { name: "logout", isEverywhere: values.everywhere };
   if (name === "send" && rest.length > 0) {
+    if (values.to !== undefined) return { name: "answerRequest", ...readCode(values.to, site), filePaths: rest };
     return { name: "send", siteURL: requireSite(site), filePaths: rest, showsQRCode: values.qr };
   }
   if (name === "receive" && rest.length > 0) {
     // A code can be typed with spaces, and then it arrives as several arguments.
-    const input = rest.join(" ");
-    const link = parseLink(input);
-    return { name: "receive", siteURL: requireSite(link?.site ?? site), code: link?.code ?? input, acceptWithoutAsking: values.yes };
+    return { name: "receive", ...readCode(rest.join(" "), site), acceptWithoutAsking: values.yes };
+  }
+  if (name === "request" && rest.length === 0) {
+    return { name: "request", siteURL: requireSite(site), showsQRCode: values.qr, acceptWithoutAsking: values.yes };
   }
   throw new Error(USAGE);
 }

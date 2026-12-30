@@ -53,6 +53,8 @@ export const configSchema = z.object({
 
   /** How long a code waits for someone to join. */
   CODE_LIFETIME_SECONDS: secondsSchema.default(600),
+  /** How long someone who asks for files waits for them. It's longer, because it's someone else's time. */
+  REQUEST_LIFETIME_SECONDS: secondsSchema.default(3600),
   /** How long a client gets to say what it wants after it connects. */
   FIRST_MESSAGE_SECONDS: secondsSchema.default(10),
   /** How often the server checks that each client is still there. */

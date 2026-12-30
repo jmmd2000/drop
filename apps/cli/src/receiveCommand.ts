@@ -1,13 +1,8 @@
 import { createInterface } from "node:readline";
-import { formatBytes, receiveOverRelay, totalSize, type OfferedFile, type RetryReason, type SinkFactory, type TransferEvent } from "@drop/protocol/client";
+import { formatBytes, receiveOverRelay, requestOverRelay, totalSize, type OfferedFile, type RelayReceiveOptions, type SinkFactory, type TransferEvent } from "@drop/protocol/client";
 import { cancelOnInterrupt } from "./cancelling";
 import { createFileSink } from "./localFiles";
-import { PEER_QUIET, printResult, printStatus, ProgressLine } from "./output";
-
-const WAITING_REASONS: Record<RetryReason, string> = {
-  busy: "The server is busy.",
-  rateLimited: "There were too many tries to join.",
-};
+import { PEER_QUIET, printCode, printResult, printStatus, ProgressLine, SERVER_BUSY } from "./output";
 
 /** Asks a question that needs a yes. Anything else is a no, and so is closing the input or aborting the signal. */
 function askYesNo(question: string, signal: AbortSignal, onInterrupt: () => void): Promise<boolean> {
@@ -30,9 +25,11 @@ function printOffer(files: OfferedFile[]): void {
   }
 }
 
-/** Joins a sender and saves its files in the current folder. */
-export async function runReceive(siteURL: string, code: string, acceptWithoutAsking: boolean): Promise<void> {
-  // Checked before joining, because joining uses up the code.
+type ReceiveCallbacks = Pick<RelayReceiveOptions, "decide" | "onEvent" | "signal">;
+
+/** Receives files into the current folder. The callbacks do that work, and `receive` picks how the two sides meet. */
+async function saveReceivedFiles(acceptWithoutAsking: boolean, onCode: (code: string) => void, receive: (callbacks: ReceiveCallbacks) => Promise<boolean>): Promise<void> {
+  // Checked before the two sides meet, because that uses up the code.
   if (!acceptWithoutAsking && !process.stdin.isTTY) throw new Error("There is no terminal to ask in. Add --yes to accept the files without asking.");
 
   const cancellation = cancelOnInterrupt();
@@ -46,24 +43,55 @@ export async function runReceive(siteURL: string, code: string, acceptWithoutAsk
     return acceptWithoutAsking || (await askYesNo(question, signal, () => cancellation.abort())) ? createSink : null;
   };
 
-  const handleEvent = (event: TransferEvent): void => {
-    if (event.type === "waitingForServer") {
-      printStatus(`${WAITING_REASONS[event.reason]} Still trying. The code still works.`);
-    } else if (event.type === "progress") {
-      progressLine.draw(event);
-    } else if (event.type === "peerQuiet") {
-      progressLine.end();
-      printStatus(PEER_QUIET);
-    } else if (event.type === "fileFinished") {
-      progressLine.end();
-      printResult(`${event.hash}  ${savedPaths[event.fileNumber]}`);
+  const onEvent = (event: TransferEvent): void => {
+    switch (event.type) {
+      case "codeReady":
+        onCode(event.code);
+        return;
+      case "waitingForServer":
+        printStatus(SERVER_BUSY[event.reason]);
+        return;
+      case "progress":
+        progressLine.draw(event);
+        return;
+      case "peerQuiet":
+        progressLine.end();
+        printStatus(PEER_QUIET);
+        return;
+      case "fileFinished":
+        progressLine.end();
+        printResult(`${event.hash}  ${savedPaths[event.fileNumber]}`);
+        return;
+      case "connected":
+      case "accepted":
+        // The offer comes next, and then the progress. They say the same.
+        return;
     }
   };
 
   try {
-    const isAccepted = await receiveOverRelay({ siteURL, code, decide, onEvent: handleEvent, signal: cancellation.signal });
+    const isAccepted = await receive({ decide, onEvent, signal: cancellation.signal });
     if (!isAccepted) printStatus("Declined.");
   } finally {
     progressLine.end();
   }
+}
+
+/** Joins a sender and saves its files in the current folder. */
+export async function runReceive(siteURL: string, code: string, acceptWithoutAsking: boolean): Promise<void> {
+  // Only the side that made the code has one to show.
+  await saveReceivedFiles(
+    acceptWithoutAsking,
+    () => undefined,
+    callbacks => receiveOverRelay({ siteURL, code, ...callbacks })
+  );
+}
+
+/** Asks for files, and saves what someone sends in the current folder. */
+export async function runRequest(siteURL: string, showsQRCode: boolean, acceptWithoutAsking: boolean, token: string | undefined): Promise<void> {
+  await saveReceivedFiles(
+    acceptWithoutAsking,
+    code => printCode({ code, siteURL, command: `drop send <files> --to ${code}`, showsQRCode }),
+    callbacks => requestOverRelay({ siteURL, token, ...callbacks })
+  );
 }

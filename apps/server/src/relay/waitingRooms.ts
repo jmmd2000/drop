@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { HIGHEST_ROOM, makeRoomNumber } from "@drop/protocol/server";
+import { HIGHEST_ROOM, makeRoomNumber, type TransferRole } from "@drop/protocol/server";
 import type { Identity } from "../access/accessControl";
 import type { Client } from "./client";
 
@@ -9,6 +9,8 @@ export interface WaitingRoom {
   owner: Client;
   /** Who the owner is, as it was when the room opened. */
   identity: Identity;
+  /** What the owner will do with the files. Whoever joins has to do the other. */
+  role: TransferRole;
   expiryTimer: NodeJS.Timeout;
 }
 
@@ -16,12 +18,10 @@ export interface WaitingRoom {
 export class WaitingRooms {
   private readonly rooms = new Map<string, WaitingRoom>();
   private readonly limit: number;
-  private readonly lifetimeMs: number;
   private readonly onExpired: (room: WaitingRoom) => void;
 
-  constructor(limit: number, lifetimeMs: number, onExpired: (room: WaitingRoom) => void) {
+  constructor(limit: number, onExpired: (room: WaitingRoom) => void) {
     this.limit = limit;
-    this.lifetimeMs = lifetimeMs;
     this.onExpired = onExpired;
   }
 
@@ -30,15 +30,15 @@ export class WaitingRooms {
   }
 
   /** Opens a room with a random free number, or returns null when there is no space. */
-  open(owner: Client, identity: Identity): WaitingRoom | null {
+  open(owner: Client, identity: Identity, role: TransferRole, lifetimeMs: number): WaitingRoom | null {
     if (this.rooms.size >= this.limit) return null;
     const roomNumber = this.pickFreeNumber();
 
     const expiryTimer = setTimeout(() => {
       this.close(room);
       this.onExpired(room);
-    }, this.lifetimeMs);
-    const room: WaitingRoom = { roomNumber, owner, identity, expiryTimer };
+    }, lifetimeMs);
+    const room: WaitingRoom = { roomNumber, owner, identity, role, expiryTimer };
     this.rooms.set(roomNumber, room);
     return room;
   }

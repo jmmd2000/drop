@@ -1,49 +1,65 @@
 import { createCode, parseCode } from "../format/code";
 import { DropError } from "../format/errors";
+import type { TransferRole } from "../format/serverMessages";
 import { runCancellable, waitFor } from "./cancelling";
-import type { FileSource, RetryReason } from "./files";
+import type { RetryReason } from "./files";
 import { receiveFiles, type ReceiveOptions } from "./receiving";
 import { RelayConnection } from "./relayConnection";
 import { checkFilesCanBeOffered, sendFiles, type SendOptions } from "./sending";
 import { DEFAULT_TIME_LIMITS } from "./timeLimits";
 
-export interface RelaySendOptions extends Pick<SendOptions, "onEvent" | "signal" | "timeLimits"> {
+interface RelayOptions extends Pick<SendOptions, "onEvent" | "signal" | "timeLimits"> {
   /** The site's address, such as https://drop.example.com. */
   siteURL: string;
-  files: FileSource[];
-  /** Proves who is sending. A browser leaves it out, because its cookie does that. */
+}
+
+interface ClaimOptions extends RelayOptions {
+  /** Proves who is asking. A browser leaves it out, because its cookie does that. */
   token?: string;
 }
 
-/** Makes a code to share, and resolves with it once someone has joined. */
-async function waitForReceiver(connection: RelayConnection, token: string | undefined, onEvent: SendOptions["onEvent"]): Promise<string> {
-  const { roomNumber, expiresInMs } = await connection.claim(token);
+interface JoinOptions extends RelayOptions {
+  code: string;
+}
+
+type FilesToSend = Pick<SendOptions, "files">;
+type FilesToGet = Pick<ReceiveOptions, "decide">;
+
+/** What both sides have once they are connected through the server. */
+interface Met {
+  transport: RelayConnection;
+  code: string;
+}
+
+/** Makes a code to share, waits for someone to join with it, and runs the transfer. */
+async function claimAndRun<Result>(role: TransferRole, { siteURL, token, onEvent, signal }: ClaimOptions, run: (met: Met) => Promise<Result>): Promise<Result> {
+  const connection = await RelayConnection.connect(siteURL, signal);
+  try {
+    const code = await runCancellable(
+      signal,
+      () => void connection.close(),
+      () => waitForPeer(connection, role, token, onEvent)
+    );
+    return await run({ transport: connection, code });
+  } finally {
+    void connection.close();
+  }
+}
+
+async function waitForPeer(connection: RelayConnection, role: TransferRole, token: string | undefined, onEvent: RelayOptions["onEvent"]): Promise<string> {
+  const { roomNumber, expiresInMs } = await connection.claim(role, token);
   const code = createCode(roomNumber);
   onEvent({ type: "codeReady", code, expiresInMs });
   await connection.waitForPeer();
   return code;
 }
 
-/** Gets a code from the server, waits for someone to join, and sends them the files. */
-export async function sendOverRelay({ siteURL, files, token, onEvent, signal, timeLimits }: RelaySendOptions): Promise<void> {
-  checkFilesCanBeOffered(files);
-  const connection = await RelayConnection.connect(siteURL, signal);
-  try {
-    const code = await runCancellable(
-      signal,
-      () => void connection.close(),
-      () => waitForReceiver(connection, token, onEvent)
-    );
-    await sendFiles({ transport: connection, code, files, onEvent, signal, timeLimits });
-  } finally {
-    void connection.close();
-  }
-}
-
-export interface RelayReceiveOptions extends Pick<ReceiveOptions, "decide" | "onEvent" | "signal" | "timeLimits"> {
-  /** The site's address, such as https://drop.example.com. */
-  siteURL: string;
-  code: string;
+/** Joins with a code that someone shared. */
+async function join(role: TransferRole, options: JoinOptions): Promise<Met> {
+  // Checked first, because joining with a bad code would use up the room number.
+  const parsed = parseCode(options.code);
+  if (!parsed.ok) throw new DropError("invalidCode", "The code is not valid");
+  return { transport: await joinWhenPossible(parsed.roomNumber, role, options), code: parsed.code };
 }
 
 function retryReasonOf(error: unknown): RetryReason | null {
@@ -52,7 +68,7 @@ function retryReasonOf(error: unknown): RetryReason | null {
 }
 
 /** Joins a room, and keeps trying while the server has no space. A server that is full doesn't touch the room, so its code still works. */
-async function joinWhenPossible(roomNumber: string, { siteURL, onEvent, signal, timeLimits }: RelayReceiveOptions): Promise<RelayConnection> {
+async function joinWhenPossible(roomNumber: string, role: TransferRole, { siteURL, onEvent, signal, timeLimits }: JoinOptions): Promise<RelayConnection> {
   const { retryMs, giveUpMs } = { ...DEFAULT_TIME_LIMITS, ...timeLimits };
   const lastTryAt = performance.now() + giveUpMs - retryMs;
   let lastReason: RetryReason | null = null;
@@ -63,7 +79,7 @@ async function joinWhenPossible(roomNumber: string, { siteURL, onEvent, signal, 
       await runCancellable(
         signal,
         () => void connection.close(),
-        () => connection.join(roomNumber)
+        () => connection.join(roomNumber, role)
       );
       return connection;
     } catch (error) {
@@ -77,12 +93,29 @@ async function joinWhenPossible(roomNumber: string, { siteURL, onEvent, signal, 
   }
 }
 
+export type RelaySendOptions = ClaimOptions & FilesToSend;
+export type RelayReceiveOptions = JoinOptions & FilesToGet;
+export type RelayRequestOptions = ClaimOptions & FilesToGet;
+export type RelayAnswerOptions = JoinOptions & FilesToSend;
+
+/** Gets a code from the server, waits for someone to join, and sends them the files. */
+export async function sendOverRelay(options: RelaySendOptions): Promise<void> {
+  checkFilesCanBeOffered(options.files);
+  await claimAndRun("sender", options, met => sendFiles({ ...options, ...met }));
+}
+
 /** Joins the sender with this code and receives its files. Resolves with false if they were declined. */
 export async function receiveOverRelay(options: RelayReceiveOptions): Promise<boolean> {
-  // Checked first, because joining with a bad code would use up the room number.
-  const parsed = parseCode(options.code);
-  if (!parsed.ok) throw new DropError("invalidCode", "The code is not valid");
+  return receiveFiles({ ...options, ...(await join("receiver", options)) });
+}
 
-  const connection = await joinWhenPossible(parsed.roomNumber, options);
-  return receiveFiles({ ...options, transport: connection, code: parsed.code });
+/** Asks for files: gets a code from the server, waits for someone to join, and receives what they send. Resolves with false if it was declined. */
+export async function requestOverRelay(options: RelayRequestOptions): Promise<boolean> {
+  return claimAndRun("receiver", options, met => receiveFiles({ ...options, ...met }));
+}
+
+/** Joins the person who asked for files with this code, and sends them. */
+export async function answerRequestOverRelay(options: RelayAnswerOptions): Promise<void> {
+  checkFilesCanBeOffered(options.files);
+  await sendFiles({ ...options, ...(await join("sender", options)) });
 }

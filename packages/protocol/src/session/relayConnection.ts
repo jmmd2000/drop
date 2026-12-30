@@ -1,5 +1,5 @@
 import { DropError } from "../format/errors";
-import { PROTOCOL_VERSION, serverMessageSchema, type ClientMessage, type ServerMessage } from "../format/serverMessages";
+import { PROTOCOL_VERSION, serverMessageSchema, type ClientMessage, type ServerMessage, type TransferRole } from "../format/serverMessages";
 import { AsyncQueue } from "./asyncQueue";
 import { runCancellable } from "./cancelling";
 import { MAX_UNREAD_FRAMES, type Transport } from "./transport";
@@ -46,16 +46,16 @@ export class RelayConnection implements Transport {
   }
 
   /** Asks for a room number to share. */
-  async claim(token?: string): Promise<{ roomNumber: string; expiresInMs: number }> {
-    this.sendToServer({ type: "claim", version: PROTOCOL_VERSION, token });
+  async claim(role: TransferRole, token?: string): Promise<{ roomNumber: string; expiresInMs: number }> {
+    this.sendToServer({ type: "claim", version: PROTOCOL_VERSION, token, role });
     const message = await this.serverMessages.next();
     if (message.type !== "claimed") throw new DropError("protocolError", `The server sent ${message.type} in answer to a claim`);
     return message;
   }
 
   /** Joins the client that is waiting on a room number. */
-  async join(roomNumber: string): Promise<void> {
-    this.sendToServer({ type: "join", version: PROTOCOL_VERSION, roomNumber });
+  async join(roomNumber: string, role: TransferRole): Promise<void> {
+    this.sendToServer({ type: "join", version: PROTOCOL_VERSION, roomNumber, role });
     await this.waitForPeer();
   }
 

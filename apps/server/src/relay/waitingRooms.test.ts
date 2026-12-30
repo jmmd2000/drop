@@ -10,13 +10,13 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 function openRoom(rooms: WaitingRooms): WaitingRoom {
-  const room = rooms.open(owner, { kind: "owner" });
+  const room = rooms.open(owner, { kind: "owner" }, "sender", LIFETIME_MS);
   if (!room) throw new Error("No room was free");
   return room;
 }
 
 test("a room number that is given out again can't be closed by its old owner", () => {
-  const rooms = new WaitingRooms(HIGHEST_ROOM, LIFETIME_MS, () => undefined);
+  const rooms = new WaitingRooms(HIGHEST_ROOM, () => undefined);
   const opened = Array.from({ length: HIGHEST_ROOM }, () => openRoom(rooms));
   expect(new Set(opened.map(room => room.roomNumber)).size).toBe(HIGHEST_ROOM);
 
@@ -31,7 +31,7 @@ test("a room number that is given out again can't be closed by its old owner", (
 
 test("a room that closes never expires", () => {
   const expired: WaitingRoom[] = [];
-  const rooms = new WaitingRooms(2, LIFETIME_MS, room => expired.push(room));
+  const rooms = new WaitingRooms(2, room => expired.push(room));
   const closedEarly = openRoom(rooms);
   const leftOpen = openRoom(rooms);
   rooms.close(closedEarly);

@@ -1,4 +1,4 @@
-import type { ServerErrorCode } from "@drop/protocol/server";
+import type { ServerErrorCode, TransferRole } from "@drop/protocol/server";
 import type { AccessControl, Identity } from "../access/accessControl";
 import { problemWith } from "../access/invites";
 import type { Config } from "../config";
@@ -43,11 +43,13 @@ export class Admission {
   }
 
   /** Finds out who wants a code, and whether they can have one. */
-  checkClaim(client: Client): ClaimResult {
+  checkClaim(client: Client, role: TransferRole): ClaimResult {
     if (this.closedReason) return { ok: false, code: this.closedReason };
     if (!this.claimLimiter.allow(client.limitKey)) return { ok: false, code: "rateLimited" };
     const identity = this.access.identify(client.signInTokens);
     if (!identity) return { ok: false, code: "signInRequired" };
+    // An invite counts what its guest sends, and that says nothing about what others send to the guest.
+    if (role === "receiver" && identity.kind !== "owner") return { ok: false, code: "ownerOnly" };
     const problem = identity.kind === "guest" ? this.checkGuest(identity.invite) : null;
     if (problem) return { ok: false, code: problem };
     if (!this.dailyBudget.hasRoom(client.limitKey)) return { ok: false, code: "dailyLimitReached" };
@@ -55,12 +57,13 @@ export class Admission {
   }
 
   /** Finds the room for a join. The room isn't touched, so after a refusal its code still works for another try. */
-  checkJoin(client: Client, roomNumber: string, sessions: ReadonlySet<RelaySession>): JoinResult {
+  checkJoin(client: Client, roomNumber: string, role: TransferRole, sessions: ReadonlySet<RelaySession>): JoinResult {
     if (this.closedReason) return { ok: false, code: this.closedReason };
     if (!this.joinLimiter.allow(client.limitKey)) return { ok: false, code: "rateLimited" };
     if (sessions.size >= this.config.MAX_TRANSFERS) return { ok: false, code: "busy" };
     const room = this.waitingRooms.find(roomNumber);
     if (!room) return { ok: false, code: "notFound" };
+    if (room.role === role) return { ok: false, code: "sameRole" };
     // A guest has one transfer at a time, so that one invite can't take every slot.
     if (room.identity.kind === "guest" && isInviteRunning(room.identity.invite.id, sessions)) return { ok: false, code: "busy" };
     // Counted only for a code that exists, or anyone could lock everyone out by trying empty numbers.

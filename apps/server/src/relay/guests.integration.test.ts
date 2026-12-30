@@ -185,3 +185,11 @@ describe("revoking an invite", () => {
     app = await startTestApp();
   });
 });
+
+test("a guest can't ask for files, and uses up no send by trying", async () => {
+  const guest = inviteGuest();
+  const client = await TestClient.connect(app);
+  client.sendClaim(guest.token, "receiver");
+  await expect.poll(() => client.messages).toEqual([{ type: "error", code: "ownerOnly" }]);
+  expect(usedSends(guest)).toBe(0);
+});

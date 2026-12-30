@@ -1,24 +1,16 @@
-import { sendOverRelay, type TransferEvent } from "@drop/protocol/client";
+import { answerRequestOverRelay, sendOverRelay, type FileSource, type TransferEvent } from "@drop/protocol/client";
 import { cancelOnInterrupt } from "./cancelling";
 import { openSource } from "./localFiles";
-import { PEER_QUIET, printResult, printStatus, ProgressLine } from "./output";
-import { printQRCode } from "./terminalQRCode";
+import { PEER_QUIET, printCode, printResult, printStatus, ProgressLine, SERVER_BUSY } from "./output";
 
-/** Offers files under a new code, and sends them to whoever joins with it. */
-export async function runSend(siteURL: string, filePaths: string[], showsQRCode: boolean, token: string | undefined): Promise<void> {
-  const files = await Promise.all(filePaths.map(openSource));
-  const progressLine = new ProgressLine();
-
-  const handleEvent = (event: TransferEvent): void => {
+function createEventHandler(files: FileSource[], progressLine: ProgressLine, onCode: (code: string) => void): (event: TransferEvent) => void {
+  return event => {
     switch (event.type) {
       case "codeReady":
-        printResult(event.code);
-        printStatus(`On the other device, run: drop receive ${event.code}`);
-        printStatus(`Or open ${siteURL}/#${event.code}`);
-        if (showsQRCode) printQRCode(`${siteURL}/#${event.code}`);
+        onCode(event.code);
         return;
       case "waitingForServer":
-        // Only a receiver waits for the server.
+        printStatus(SERVER_BUSY[event.reason]);
         return;
       case "connected":
         printStatus("Connected. Waiting for an answer.");
@@ -39,9 +31,27 @@ export async function runSend(siteURL: string, filePaths: string[], showsQRCode:
         return;
     }
   };
+}
 
+/** Offers files under a new code, and sends them to whoever joins with it. */
+export async function runSend(siteURL: string, filePaths: string[], showsQRCode: boolean, token: string | undefined): Promise<void> {
+  const files = await Promise.all(filePaths.map(openSource));
+  const progressLine = new ProgressLine();
+  const showCode = (code: string): void => printCode({ code, siteURL, command: `drop receive ${code}`, showsQRCode });
   try {
-    await sendOverRelay({ siteURL, files, token, onEvent: handleEvent, signal: cancelOnInterrupt().signal });
+    await sendOverRelay({ siteURL, files, token, onEvent: createEventHandler(files, progressLine, showCode), signal: cancelOnInterrupt().signal });
+  } finally {
+    progressLine.end();
+  }
+}
+
+/** Sends files to someone who asked for them. */
+export async function runAnswerRequest(siteURL: string, filePaths: string[], code: string): Promise<void> {
+  const files = await Promise.all(filePaths.map(openSource));
+  const progressLine = new ProgressLine();
+  try {
+    // Only the side that asked has a code to show.
+    await answerRequestOverRelay({ siteURL, files, code, onEvent: createEventHandler(files, progressLine, () => undefined), signal: cancelOnInterrupt().signal });
   } finally {
     progressLine.end();
   }

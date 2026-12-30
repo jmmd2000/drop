@@ -70,6 +70,43 @@ describe("pairing", () => {
   });
 });
 
+describe("asking for files", () => {
+  test("pairs a request with someone who sends, who needs no sign-in, and gives it its own time limit", async () => {
+    await start({ REQUEST_LIFETIME_SECONDS: "120" });
+    const asker = await TestClient.connect(app);
+    const roomNumber = await asker.claim("receiver");
+    expect(asker.messages).toEqual([{ type: "claimed", roomNumber, expiresInMs: 120_000 }]);
+
+    const sender = await TestClient.connect(app);
+    sender.join(roomNumber, "sender");
+    await expect.poll(() => sender.messages).toEqual([{ type: "paired" }]);
+  });
+
+  test.each([
+    ["receiver", "sender"],
+    ["sender", "receiver"],
+  ] as const)("two of a kind (%s) are not paired, and the code still works after", async (role, otherRole) => {
+    await start();
+    const owner = await TestClient.connect(app);
+    const roomNumber = await owner.claim(role);
+    const sameKind = await TestClient.connect(app);
+    sameKind.join(roomNumber, role);
+    await expectRefused(sameKind, "sameRole");
+
+    const otherKind = await TestClient.connect(app);
+    otherKind.join(roomNumber, otherRole);
+    await expect.poll(() => otherKind.messages).toEqual([{ type: "paired" }]);
+  });
+
+  test("a client from before roles can still send and receive", async () => {
+    await start();
+    const sender = await TestClient.connect(app);
+    const receiver = await TestClient.connect(app);
+    receiver.join(await sender.claim());
+    await expect.poll(() => receiver.messages).toEqual([{ type: "paired" }]);
+  });
+});
+
 describe("limits", () => {
   test("refuses a join as busy when every transfer slot is taken, and the code still works after", async () => {
     await start({ MAX_TRANSFERS: "1" });

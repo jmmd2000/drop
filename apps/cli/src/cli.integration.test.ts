@@ -129,3 +129,20 @@ test("receive with no terminal stops before it uses up the code", async () => {
   await expect(accepted.waitForExit()).resolves.toBe(0);
   await expect(sender.waitForExit()).resolves.toBe(0);
 }, 30_000);
+
+test("someone who isn't signed in sends to a request, and the code for one direction explains itself in the other", async () => {
+  const strangerConfig = await mkdtemp(path.join(tmpdir(), "drop-config-"));
+  const runAsStranger = (...commandLine: string[]) => new RunningProcess("apps/cli/src/index.ts", commandLine, { folder: sendFolder, environment: { XDG_CONFIG_HOME: strangerConfig } });
+  await writeFile(path.join(sendFolder, "a.txt"), "hello");
+
+  const asker = runDrop(receiveFolder, "request", "--yes");
+  const code = await asker.waitForOutput(CODE_PATTERN);
+  const wrongWay = runAsStranger("receive", `${siteURL}/#${code}`, "--yes");
+  await expect(wrongWay.waitForExit()).resolves.toBe(1);
+  expect(wrongWay.errorOutput).toContain("drop send --to");
+
+  const sender = runAsStranger("send", "a.txt", "--to", `${siteURL}/#${code}`);
+  expect([await sender.waitForExit(), await asker.waitForExit()]).toEqual([0, 0]);
+  await expect(readFile(path.join(receiveFolder, "a.txt"), "utf8")).resolves.toBe("hello");
+  await rm(strangerConfig, { recursive: true });
+}, 30_000);

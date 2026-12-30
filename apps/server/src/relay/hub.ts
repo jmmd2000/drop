@@ -18,6 +18,7 @@ import { WaitingRooms } from "./waitingRooms";
 /** What goes around the files adds less than 1%, and a guest who may send 5 GiB must be able to send a file of exactly 5 GiB. */
 const ENCRYPTED_SIZE_FACTOR = 1.01;
 
+type MessageOf<Type extends ClientMessage["type"]> = Extract<ClientMessage, { type: Type }>;
 type ReadResult = { ok: true; message: ClientMessage } | { ok: false; code: ServerErrorCode };
 
 /** How long clients get to hear why they were closed when the server stops. */
@@ -66,7 +67,7 @@ export class RelayHub {
     this.config = config;
     this.access = access;
     this.dailyBudget = dailyBudget;
-    this.waitingRooms = new WaitingRooms(config.MAX_WAITING_CODES, config.CODE_LIFETIME_SECONDS * 1000, room => this.refuse(room.owner, "expired"));
+    this.waitingRooms = new WaitingRooms(config.MAX_WAITING_CODES, room => this.refuse(room.owner, "expired"));
     this.admission = new Admission(config, this.waitingRooms, dailyBudget, access);
     this.connectionLimiter = new ConnectionLimiter(config.MAX_CONNECTIONS, config.MAX_CONNECTIONS_PER_ADDRESS);
     this.totalSpeedLimit = new SpeedLimit(config.MAX_BYTES_PER_SECOND);
@@ -199,31 +200,32 @@ export class RelayHub {
       return;
     }
     if (result.message.type === "claim") {
-      this.claim(client, result.message.token);
+      this.claim(client, result.message);
     } else {
-      this.join(client, result.message.roomNumber);
+      this.join(client, result.message);
     }
   }
 
-  private claim(client: Client, token: string | undefined): void {
+  private claim(client: Client, { token, role }: MessageOf<"claim">): void {
     if (token !== undefined) client.signInTokens = [token];
-    const result = this.admission.checkClaim(client);
+    const result = this.admission.checkClaim(client, role);
     if (!result.ok) {
       this.refuse(client, result.code);
       return;
     }
-    const room = this.waitingRooms.open(client, result.identity);
+    const lifetimeMs = (role === "sender" ? this.config.CODE_LIFETIME_SECONDS : this.config.REQUEST_LIFETIME_SECONDS) * 1000;
+    const room = this.waitingRooms.open(client, result.identity, role, lifetimeMs);
     if (!room) {
       this.refuse(client, "busy");
       return;
     }
     this.leavePhase(client);
     client.phase = { name: "waiting", room };
-    sendToClient(client, { type: "claimed", roomNumber: room.roomNumber, expiresInMs: this.config.CODE_LIFETIME_SECONDS * 1000 });
+    sendToClient(client, { type: "claimed", roomNumber: room.roomNumber, expiresInMs: lifetimeMs });
   }
 
-  private join(client: Client, roomNumber: string): void {
-    const result = this.admission.checkJoin(client, roomNumber, this.sessions);
+  private join(client: Client, { roomNumber, role }: MessageOf<"join">): void {
+    const result = this.admission.checkJoin(client, roomNumber, role, this.sessions);
     if (!result.ok) {
       this.refuse(client, result.code);
       return;

@@ -17,10 +17,12 @@ Both clients open a WebSocket to the server at `/ws`. The server's part of the c
 
 A client sends one message, within 10 seconds of connecting:
 
-| Message | Fields                  | Meaning                                     |
-| ------- | ----------------------- | ------------------------------------------- |
-| `claim` | `version`, `token`      | Asks for a room number to share             |
-| `join`  | `version`, `roomNumber` | Joins the client waiting on the room number |
+| Message | Fields                          | Meaning                                     |
+| ------- | ------------------------------- | ------------------------------------------- |
+| `claim` | `version`, `token`, `role`      | Asks for a room number to share             |
+| `join`  | `version`, `roomNumber`, `role` | Joins the client waiting on the room number |
+
+The `role` is what the client will do with the files: `sender` or `receiver`. It can be left out, and then a claim is from the sender and a join is from the receiver. A claim from a `receiver` asks for files. Only the owner can make one, and it lasts an hour. The two sides must have different roles. The server refuses a join with the same role as `sameRole` and leaves the room as it was, so a client can find out which kind of code it has by trying to join.
 
 Only a claim needs a sign-in, because no transfer starts without one. The command line puts its token in the `claim` message. A browser leaves `token` out, and the server uses the cookie from the request that opened the socket. It checks the cookie when the claim arrives, so a socket that was opened earlier can't outlive the sign-in.
 
@@ -39,12 +41,14 @@ The server answers with these:
 | `upgradeRequired`   | The client's `version` is not the server's, which is 1                         |
 | `signInRequired`    | Only someone who is signed in can start a transfer                             |
 | `signedOut`         | The owner ended every sign-in, and this connection used one of them            |
+| `ownerOnly`         | Only the owner can claim as the receiver                                       |
 | `inviteUsedUp`      | The guest has no sends left                                                    |
 | `inviteExpired`     | The guest's invite has run out                                                 |
 | `inviteRevoked`     | The owner has ended the guest's invite                                         |
 | `inviteInUse`       | The guest already has a code that is waiting                                   |
 | `notFound`          | Nobody is waiting on that room number                                          |
-| `expired`           | Nobody joined within 10 minutes                                                |
+| `sameRole`          | Both sides want to send, or both want to receive                               |
+| `expired`           | Nobody joined within 10 minutes, or an hour when the claim asked for files     |
 | `busy`              | Every room number or every transfer slot is taken                              |
 | `rateLimited`       | Too many connections, claims or joins, from this address or from everyone      |
 | `transferIdle`      | Nothing moved between the two sides for 15 minutes                             |
@@ -58,7 +62,7 @@ The server sends a WebSocket ping every 25 seconds, and drops a client that has 
 
 After `paired`, the server passes each binary message to the other side without reading it. A text message, or a binary message over 64,030 bytes, ends the connection. When one side falls behind, or a speed limit is reached, the server stops reading from the other side for a while.
 
-A room number can be joined once. The server removes it at the first join, so each code gives an attacker one guess. A join that is refused as `busy` or `rateLimited` doesn't use the room number up. The receiver can try again, and this client does so every 15 seconds for up to 10 minutes.
+A room number can be joined once. The server removes it at the first join, so each code gives an attacker one guess. A join that is refused as `busy`, `rateLimited` or `sameRole` doesn't use the room number up. The receiver can try again, and this client does so every 15 seconds for up to 10 minutes.
 
 ## Key exchange
 

@@ -1,8 +1,15 @@
-import { formatBytes, formatDuration, type Progress } from "@drop/protocol/client";
+import { formatBytes, formatDuration, type Progress, type RetryReason } from "@drop/protocol/client";
+import { printQRCode } from "./terminalQRCode";
 
 const REDRAW_EVERY_MS = 200;
 
 export const PEER_QUIET = "The other side has stopped responding. Still waiting.";
+
+/** What to say while the server has no space for a join. */
+export const SERVER_BUSY: Record<RetryReason, string> = {
+  busy: "The server is busy. Still trying. The code still works.",
+  rateLimited: "There were too many tries to join. Still trying. The code still works.",
+};
 
 /** Results go to standard output, so another program can read them. */
 export function printResult(line: string): void {
@@ -12,6 +19,23 @@ export function printResult(line: string): void {
 /** Everything else goes to standard error. */
 export function printStatus(line: string): void {
   process.stderr.write(`${line}\n`);
+}
+
+interface ShownCode {
+  code: string;
+  siteURL: string;
+  /** What to run on the other device. */
+  command: string;
+  showsQRCode: boolean;
+}
+
+/** Shows a new code and every way to use it. */
+export function printCode({ code, siteURL, command, showsQRCode }: ShownCode): void {
+  const link = `${siteURL}/#${code}`;
+  printResult(code);
+  printStatus(`On the other device, run: ${command}`);
+  printStatus(`Or open ${link}`);
+  if (showsQRCode) printQRCode(link);
 }
 
 function describeProgress({ doneBytes, totalBytes, bytesPerSecond, secondsLeft }: Progress): string {

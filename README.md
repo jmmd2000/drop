@@ -8,6 +8,10 @@ Drop sends files from one device to another with a short code. The sending devic
 
 ![Drop's start page, with a code for sending files to this computer](docs/start-page.png)
 
+On a phone:
+
+![Drop on a phone: the start page, a code for two photos, and the photos received](docs/phone.png)
+
 ## Features
 
 - Share a code such as `75-rib-security`, a link or a QR code.
@@ -138,6 +142,8 @@ drop login --server drop.example.com
 | `drop request`                    | Prints a code for a person who has files for you                                     |
 | `drop send photo.jpg --to <code>` | Sends the file to a person who used `drop request`                                   |
 | `drop logout`                     | Signs out. `--everywhere` signs out every device                                     |
+
+<img src="docs/terminal.png" width="600" alt="drop send in a terminal, with a code, a link and a QR code">
 
 `drop receive` and `drop send --to` do not need a sign-in. If you are not signed in, add `--server drop.example.com`, or use the full link instead of the code.
 

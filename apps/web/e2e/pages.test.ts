@@ -35,10 +35,12 @@ test("the policy stops a script and a style that aren't files of the site", asyn
   expect(result.colour).not.toBe("rgb(1, 2, 3)");
 });
 
-test("every icon that the page names is there", async ({ page, request }) => {
+test("every icon that the page and the installed app name is there", async ({ page, request }) => {
   await page.goto("/");
   const addresses = await page.locator('link[rel~="icon"], link[rel="apple-touch-icon"]').evaluateAll(links => links.map(link => (link as HTMLLinkElement).href));
-  expect(addresses).toHaveLength(3);
+  const manifest = (await (await request.get("/app.webmanifest")).json()) as { icons: { src: string }[] };
+  addresses.push(...manifest.icons.map(icon => icon.src));
+  expect(addresses).toHaveLength(6);
   for (const address of addresses) {
     const response = await request.get(address);
     expect(response.headers()["content-type"]).toContain("image/");

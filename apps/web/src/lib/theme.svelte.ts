@@ -1,5 +1,12 @@
 type Theme = "light" | "dark";
 
+declare global {
+  interface Window {
+    /** From public/theme.js. */
+    showTheme: (theme: Theme) => void;
+  }
+}
+
 /** The key that public/theme.js reads. */
 const STORAGE_KEY = "theme";
 
@@ -20,7 +27,7 @@ class ThemeChoice {
 
   switch(): void {
     this.picked = this.current === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = this.picked;
+    window.showTheme(this.picked);
     try {
       localStorage.setItem(STORAGE_KEY, this.picked);
     } catch {

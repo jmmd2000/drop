@@ -17,6 +17,7 @@ export const siteHeaders = secureHeaders({
     imgSrc: ["'self'"],
     connectSrc: ["'self'"],
     workerSrc: ["'self'"],
+    manifestSrc: ["'self'"],
     baseUri: ["'none'"],
     formAction: ["'none'"],
     frameAncestors: ["'none'"],
